@@ -11,7 +11,10 @@ import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 
-/** Sends new Health Connect readings to the hub about once an hour, even with the app closed. */
+/** Sends new Health Connect readings to the hub about every 15 minutes, even with the app
+ * closed. That is the shortest interval Android allows, and a sync with nothing new is one small
+ * Health Connect query, so it costs little battery.
+ */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
         HealthSync.run(applicationContext)
@@ -25,7 +28,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     companion object {
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.HOURS)
+            val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(Constraints(requiredNetworkType = NetworkType.UNMETERED))
                 .build()
             WorkManager.getInstance(context)

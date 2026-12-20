@@ -257,7 +257,7 @@ private fun SettingsScreen(state: UiState, model: AppModel, onDone: () -> Unit) 
         } else {
             Text(
                 "Workouts, sleep, weight, steps, resting heart rate and HRV go to the hub about " +
-                    "once an hour on Wi-Fi, including in the background.",
+                    "every 15 minutes on Wi-Fi, including in the background.",
                 style = MaterialTheme.typography.bodySmall,
             )
             Button(onClick = { askPermission.launch(HealthSync.PERMISSIONS) }) {

@@ -9,7 +9,7 @@ Early days: the phone app talks to the hub. The TV app runs on its own, and isn'
 | --- | --- |
 | [`hub/`](hub) | The server (TypeScript, ConnectRPC, Postgres). Keeps every tracker and entry, streams today's status, and picks the insults. |
 | [`proto/`](proto/visomega/v1/hub.proto) | The contract between the hub and every device. |
-| [`phone/`](phone) | Android app (Kotlin, Compose). Shows today's status live from the hub, logs anything by hand, and sends workouts, sleep, weight, steps, resting heart rate and HRV from Health Connect to the hub about once an hour on Wi-Fi. |
+| [`phone/`](phone) | Android app (Kotlin, Compose). Shows today's status live from the hub, logs anything by hand, and sends workouts, sleep, weight, steps, resting heart rate and HRV from Health Connect to the hub about every 15 minutes on Wi-Fi. |
 | [`tv/`](tv) | Android TV screensaver (Kotlin). An animated scene with generated insults. Warning: they swear. |
 | [`docs/ideas.md`](docs/ideas.md) | Where this is going. |
 
