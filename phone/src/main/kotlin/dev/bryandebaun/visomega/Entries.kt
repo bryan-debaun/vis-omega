@@ -5,16 +5,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 
-/** An entry to send to the hub, before it becomes a protobuf message. */
-data class Draft(
-    val id: String,
-    val trackerId: String,
-    val metricId: String,
-    val value: Double,
-    val at: Instant,
-    val source: String,
-)
-
 /** Turns Health Connect readings into hub entries. Plain functions, so they can be tested. */
 object Entries {
     private const val POUNDS_PER_KG = 2.2046226218

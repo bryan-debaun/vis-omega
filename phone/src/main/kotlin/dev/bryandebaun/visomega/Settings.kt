@@ -1,0 +1,43 @@
+package dev.bryandebaun.visomega
+
+import android.content.Context
+import java.time.Instant
+
+/** Where the hub is and the token it wants. Kept in app storage, which is not backed up. */
+class Settings(context: Context) {
+    private val prefs = context.getSharedPreferences("hub", Context.MODE_PRIVATE)
+
+    var address: String
+        get() = prefs.getString("address", null) ?: DEFAULT_ADDRESS
+        set(value) = prefs.edit().putString("address", value).apply()
+
+    var token: String
+        get() = prefs.getString("token", null).orEmpty()
+        set(value) = prefs.edit().putString("token", value).apply()
+
+    /** Health Connect's bookmark: the next sync asks for whatever changed after it. */
+    var changesToken: String?
+        get() = prefs.getString("changesToken", null)
+        set(value) = prefs.edit().putString("changesToken", value).apply()
+
+    /** The record types [changesToken] covers. */
+    var changesTypes: String
+        get() = prefs.getString("changesTypes", null).orEmpty()
+        set(value) = prefs.edit().putString("changesTypes", value).apply()
+
+    var lastSync: Instant?
+        get() = prefs.getLong("lastSync", 0).takeIf { it > 0 }?.let(Instant::ofEpochMilli)
+        set(value) = prefs.edit().putLong("lastSync", value?.toEpochMilli() ?: 0).apply()
+
+    var lastSyncReport: String
+        get() = prefs.getString("lastSyncReport", null).orEmpty()
+        set(value) = prefs.edit().putString("lastSyncReport", value).apply()
+
+    val configured: Boolean get() = token.isNotEmpty()
+
+    fun hub(): Hub = Hub(address, token)
+
+    companion object {
+        const val DEFAULT_ADDRESS = "http://192.168.1.104:8080"
+    }
+}

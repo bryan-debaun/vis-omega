@@ -1,7 +1,7 @@
 package dev.bryandebaun.visomega
 
-import android.content.Context
 import com.connectrpc.ProtocolClientConfig
+import com.connectrpc.StreamType
 import com.connectrpc.extensions.GoogleJavaLiteProtobufStrategy
 import com.connectrpc.getOrThrow
 import com.connectrpc.impl.ProtocolClient
@@ -19,48 +19,20 @@ import dev.bryandebaun.visomega.v1.watchTodayRequest
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import okhttp3.OkHttpClient
 
-/** Where the hub is and the token it wants. Kept in app storage, which is not backed up. */
-class Settings(context: Context) {
-    private val prefs = context.getSharedPreferences("hub", Context.MODE_PRIVATE)
-
-    var address: String
-        get() = prefs.getString("address", null) ?: DEFAULT_ADDRESS
-        set(value) = prefs.edit().putString("address", value).apply()
-
-    var token: String
-        get() = prefs.getString("token", null).orEmpty()
-        set(value) = prefs.edit().putString("token", value).apply()
-
-    /** Health Connect's bookmark: the next sync asks for whatever changed after it. */
-    var changesToken: String?
-        get() = prefs.getString("changesToken", null)
-        set(value) = prefs.edit().putString("changesToken", value).apply()
-
-    /** The record types [changesToken] covers. */
-    var changesTypes: String
-        get() = prefs.getString("changesTypes", null).orEmpty()
-        set(value) = prefs.edit().putString("changesTypes", value).apply()
-
-    var lastSync: Instant?
-        get() = prefs.getLong("lastSync", 0).takeIf { it > 0 }?.let(Instant::ofEpochMilli)
-        set(value) = prefs.edit().putLong("lastSync", value?.toEpochMilli() ?: 0).apply()
-
-    var lastSyncReport: String
-        get() = prefs.getString("lastSyncReport", null).orEmpty()
-        set(value) = prefs.edit().putString("lastSyncReport", value).apply()
-
-    val configured: Boolean get() = token.isNotEmpty()
-
-    fun hub(): Hub = Hub(address, token)
-
-    companion object {
-        const val DEFAULT_ADDRESS = "http://192.168.1.104:8080"
-    }
-}
+/** An entry to send to the hub, before it becomes a protobuf message. */
+data class Draft(
+    val id: String,
+    val trackerId: String,
+    val metricId: String,
+    val value: Double,
+    val at: Instant,
+    val source: String,
+)
 
 /** The hub's calls, over the Connect protocol on its HTTP/1.1 port. */
 class Hub(address: String, token: String) {
@@ -78,6 +50,9 @@ class Hub(address: String, token: String) {
                 host = address.trim().trimEnd('/'),
                 serializationStrategy = GoogleJavaLiteProtobufStrategy(),
                 networkProtocol = NetworkProtocol.CONNECT,
+                // Connect's default deadline would cut WatchToday after 10 quiet seconds. A stream
+                // stays open as long as a screen is watching; the read timeout above notices a dead hub.
+                timeoutOracle = { method -> if (method.streamType == StreamType.UNARY) 10.seconds else null },
             ),
         ),
     )
@@ -106,8 +81,16 @@ class Hub(address: String, token: String) {
     suspend fun logNow(trackerId: String, metricId: String, value: Double) =
         log(Draft(UUID.randomUUID().toString(), trackerId, metricId, value, Instant.now(), "phone"))
 
-    suspend fun quip(): String? =
-        client.getQuips(getQuipsRequest { count = 1 }, headers).getOrThrow().quipsList.firstOrNull()?.text
+    suspend fun quip(): String? = quips(1).firstOrNull()
+
+    /** Lines about whatever is overdue, or grudging praise. The hub avoids repeats across devices. */
+    suspend fun quips(count: Int, clean: Boolean = false): List<String> {
+        val request = getQuipsRequest {
+            this.count = count
+            this.clean = clean
+        }
+        return client.getQuips(request, headers).getOrThrow().quipsList.map { it.text }
+    }
 
     /** Today's status now, and again after every change. Ends when the connection drops. */
     fun today(): Flow<WatchTodayResponse> = flow {
