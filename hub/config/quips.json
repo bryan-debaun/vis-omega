@@ -1,0 +1,41 @@
+{
+  "praise": [
+    { "text": "Nothing to complain about today. I hate it." },
+    { "text": "All caught up. Who are you, and what did you do with the couch barnacle?" },
+    { "text": "Fine. You did the work. Don't make it weird." },
+    { "text": "Everything's done. Holy shit.", "swears": true }
+  ],
+  "fitness": [
+    { "text": "{days} off. The couch has a dent shaped like you." },
+    { "text": "{days} off. Newton called it vis inertiae. I call it typical." },
+    { "text": "{days} without {tracker}. Bold strategy, you decorative houseplant." },
+    { "text": "Even the dog went outside today." },
+    { "text": "{days} off. Pathetic, you half-assed couch barnacle.", "swears": true },
+    { "text": "Holy shit, {days} off. The erg filed a missing person report.", "swears": true },
+    { "text": "Get up, you goddamn throw pillow. It's been {days}.", "swears": true },
+    { "text": "{days} of absolute bullshit excuses. Truly inspiring.", "swears": true }
+  ],
+  "italian": [
+    { "text": "{words} words, and you'd still panic ordering a coffee." },
+    {
+      "text": "{days} without Italian. Dante wrote an entire tour of hell. You can't open an app."
+    },
+    { "text": "{days} off. Your vocabulary and your excuses are now the same size." },
+    { "text": "{words} words and not one of them today." },
+    { "text": "{days} off. Even your hand gestures are getting rusty." },
+    { "text": "Che cazzo, {days} off?", "swears": true },
+    { "text": "{words} words and you still can't say \"I did my damn lesson\".", "swears": true }
+  ],
+  "music": [
+    { "text": "{days} off. I'm sure Louis Armstrong took this many days off." },
+    { "text": "Vivaldi wrote hundreds of concertos. You couldn't manage ten minutes." },
+    { "text": "Beethoven kept composing after he went deaf. What's your excuse?" },
+    { "text": "Django Reinhardt did it with two good fretting fingers. You took {days} off." },
+    {
+      "text": "Bach once walked hundreds of miles to hear an organist. Your instrument is right there."
+    },
+    { "text": "Verdi premiered an opera at 79. At this rate you'll know a scale by then." },
+    { "text": "{days} off. Your instrument called. It's seeing other people." },
+    { "text": "{days} off. Mozart was six and already outworking your lazy ass.", "swears": true }
+  ]
+}

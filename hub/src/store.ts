@@ -1,0 +1,176 @@
+import { readdir, readFile } from 'node:fs/promises';
+import pg from 'pg';
+import type { Metric, Tracker } from './config.ts';
+import { judge, type Status } from './status.ts';
+
+// Keep dates as YYYY-MM-DD. The driver would otherwise turn them into midnight somewhere.
+pg.types.setTypeParser(pg.types.builtins.DATE, (text) => text);
+
+export type Entry = {
+  id: string;
+  trackerId: string;
+  metricId: string;
+  value: number;
+  occurredAt: Date;
+  source: string;
+};
+export type HistoryPoint = { date: string; value: number; source: string };
+type MetricRow = { tracker_id: string; metric_id: string; value: number };
+
+/** The entry to change is missing, or was already changed. */
+export class ReplaceError extends Error {}
+
+const ENTRY = `id, tracker_id as "trackerId", metric_id as "metricId", value,
+  occurred_at as "occurredAt", source`;
+
+export async function migrate(pool: pg.Pool): Promise<void> {
+  const dir = new URL('../migrations/', import.meta.url);
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    await client.query('select pg_advisory_xact_lock(7301)');
+    await client.query('create table if not exists migrations (name text primary key)');
+    const done = await client.query<{ name: string }>('select name from migrations');
+    const applied = new Set(done.rows.map((r) => r.name));
+    for (const file of files.filter((f) => !applied.has(f))) {
+      await client.query(await readFile(new URL(file, dir), 'utf8'));
+      await client.query('insert into migrations values ($1)', [file]);
+    }
+    await client.query('commit');
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export class Store {
+  readonly #pool: pg.Pool;
+
+  constructor(pool: pg.Pool) {
+    this.#pool = pool;
+  }
+
+  /** Records an entry once. Sending the same id again returns what was stored the first time. */
+  async add(entry: Entry, date: string, replaces?: string): Promise<Entry> {
+    if (replaces !== undefined) {
+      const old = await this.#pool.query(
+        `select 1 from entries
+         where id = $1 and tracker_id = $2 and metric_id = $3 and value is not null`,
+        [replaces, entry.trackerId, entry.metricId],
+      );
+      if (old.rowCount === 0) throw new ReplaceError('there is no such entry for this metric');
+    }
+    await this.#insert(
+      `insert into entries
+         (id, tracker_id, metric_id, value, occurred_at, local_date, source, replaces)
+       values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing`,
+      [
+        entry.id,
+        entry.trackerId,
+        entry.metricId,
+        entry.value,
+        entry.occurredAt,
+        date,
+        entry.source,
+        replaces ?? null,
+      ],
+    );
+    const stored = await this.#pool.query<Entry>(
+      `select ${ENTRY} from entries where id = $1 and value is not null`,
+      [entry.id],
+    );
+    if (!stored.rows[0]) throw new ReplaceError('that id was already used for an undo');
+    return stored.rows[0];
+  }
+
+  async undo(id: string, entryId: string): Promise<void> {
+    const added = await this.#insert(
+      `insert into entries
+         (id, tracker_id, metric_id, value, occurred_at, local_date, source, replaces)
+       select $1, tracker_id, metric_id, null, occurred_at, local_date, source, id
+       from entries where id = $2 and value is not null
+       on conflict (id) do nothing`,
+      [id, entryId],
+    );
+    if (added.rowCount === 1) return;
+    const retry = await this.#pool.query(
+      'select 1 from entries where id = $1 and replaces = $2 and value is null',
+      [id, entryId],
+    );
+    if (retry.rowCount === 0) throw new ReplaceError('there is no such entry');
+  }
+
+  async statuses(trackers: Tracker[], today: string): Promise<Status[]> {
+    const [last, sums, latest] = await Promise.all([
+      this.#pool.query<{ tracker_id: string; date: string }>(
+        `select tracker_id, max(local_date) as date from live_entries
+         where local_date <= $1 group by tracker_id`,
+        [today],
+      ),
+      this.#pool.query<MetricRow>(
+        `select tracker_id, metric_id, sum(value) as value from live_entries
+         where local_date = $1 group by tracker_id, metric_id`,
+        [today],
+      ),
+      this.#pool.query<MetricRow>(
+        `select distinct on (tracker_id, metric_id) tracker_id, metric_id, value
+         from live_entries where local_date <= $1
+         order by tracker_id, metric_id, occurred_at desc, recorded_at desc`,
+        [today],
+      ),
+    ]);
+    const lastDates = new Map(last.rows.map((r) => [r.tracker_id, r.date]));
+    return trackers.map((tracker) => {
+      const values: Record<string, number> = {};
+      for (const metric of tracker.metrics) {
+        const row = (metric.kind === 'sum' ? sums : latest).rows.find(
+          (r) => r.tracker_id === tracker.id && r.metric_id === metric.id,
+        );
+        if (row) values[metric.id] = row.value;
+      }
+      return { tracker, values, ...judge(tracker, today, lastDates.get(tracker.id)) };
+    });
+  }
+
+  async entriesOn(date: string): Promise<Entry[]> {
+    const result = await this.#pool.query<Entry>(
+      `select ${ENTRY} from live_entries where local_date = $1
+       order by occurred_at desc, recorded_at desc`,
+      [date],
+    );
+    return result.rows;
+  }
+
+  async history(
+    trackerId: string,
+    metric: Metric,
+    from: string,
+    to: string,
+  ): Promise<HistoryPoint[]> {
+    const value =
+      metric.kind === 'sum'
+        ? 'sum(value)'
+        : '(array_agg(value order by occurred_at desc, recorded_at desc))[1]';
+    const result = await this.#pool.query<HistoryPoint>(
+      `select local_date as date, source, ${value} as value from live_entries
+       where tracker_id = $1 and metric_id = $2 and local_date between $3 and $4
+       group by local_date, source order by local_date, source`,
+      [trackerId, metric.id, from, to],
+    );
+    return result.rows;
+  }
+
+  async #insert(sql: string, values: unknown[]): Promise<pg.QueryResult> {
+    try {
+      return await this.#pool.query(sql, values);
+    } catch (error) {
+      if (error instanceof pg.DatabaseError && error.constraint === 'entries_replaces_key') {
+        throw new ReplaceError('that entry was already changed');
+      }
+      throw error;
+    }
+  }
+}

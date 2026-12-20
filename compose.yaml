@@ -1,0 +1,39 @@
+name: vis-omega
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hub
+      POSTGRES_DB: hub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "hub", "-d", "hub"]
+      interval: 5s
+      retries: 20
+
+  hub:
+    build:
+      context: .
+      dockerfile: hub/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: hub
+      PGDATABASE: hub
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      HUB_TOKEN: ${HUB_TOKEN:?set it in .env}
+      HUB_TZ: ${HUB_TZ:-America/Chicago}
+      HUB_HOST: 0.0.0.0
+    ports:
+      - "${HUB_BIND:-127.0.0.1}:8080:8080" # Connect and gRPC-Web, HTTP/1.1
+      - "${HUB_BIND:-127.0.0.1}:8081:8081" # gRPC, HTTP/2
+
+volumes:
+  db:

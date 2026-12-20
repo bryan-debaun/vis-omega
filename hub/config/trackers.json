@@ -1,0 +1,54 @@
+[
+  {
+    "id": "workout",
+    "name": "Workout",
+    "group": "Engine",
+    "everyDays": 2,
+    "quips": "fitness",
+    "metrics": [
+      { "id": "minutes", "unit": "min", "kind": "sum" },
+      { "id": "distance", "unit": "km", "kind": "sum" }
+    ]
+  },
+  {
+    "id": "pushups",
+    "name": "Pushups",
+    "group": "Strength",
+    "everyDays": 1,
+    "quips": "fitness",
+    "metrics": [{ "id": "reps", "unit": "reps", "kind": "sum" }]
+  },
+  {
+    "id": "weight",
+    "name": "Weight",
+    "group": "Body and fuel",
+    "everyDays": 7,
+    "metrics": [{ "id": "weight", "unit": "lb", "kind": "latest" }]
+  },
+  {
+    "id": "water",
+    "name": "Water",
+    "group": "Body and fuel",
+    "everyDays": 1,
+    "metrics": [{ "id": "volume", "unit": "oz", "kind": "sum" }]
+  },
+  {
+    "id": "italian",
+    "name": "Italian",
+    "group": "Mind",
+    "everyDays": 1,
+    "quips": "italian",
+    "metrics": [
+      { "id": "minutes", "unit": "min", "kind": "sum" },
+      { "id": "words", "unit": "words", "kind": "latest" }
+    ]
+  },
+  {
+    "id": "music",
+    "name": "Music practice",
+    "group": "Mind",
+    "everyDays": 1,
+    "quips": "music",
+    "metrics": [{ "id": "minutes", "unit": "min", "kind": "sum" }]
+  }
+]

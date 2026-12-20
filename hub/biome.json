@@ -1,0 +1,5 @@
+{
+  "files": { "includes": ["**", "!gen", "!node_modules"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "javascript": { "formatter": { "quoteStyle": "single" } }
+}
