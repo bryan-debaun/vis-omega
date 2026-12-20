@@ -12,13 +12,26 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { HubService, TrackerState } from '../gen/visomega/v1/hub_pb.js';
-import { loadConfig } from '../src/config.ts';
+import { type Config, type ConfigSource, loadConfig } from '../src/config.ts';
 import { Heckler } from '../src/quips.ts';
 import { startServer } from '../src/server.ts';
 import { migrate, Store } from '../src/store.ts';
 
 const TOKEN = 'a-token-only-for-tests';
 const config = loadConfig();
+// Stands in for the file watcher, so a test can change the config while the hub runs.
+let live: Config = config;
+const listeners = new Set<() => void>();
+const source: ConfigSource = {
+  get current() {
+    return live;
+  },
+  onChange: (listener) => void listeners.add(listener),
+};
+const changeConfig = (next: Config) => {
+  live = next;
+  for (const listener of listeners) listener();
+};
 let container: StartedPostgreSqlContainer;
 let admin: pg.Pool;
 let pool: pg.Pool;
@@ -62,10 +75,12 @@ beforeEach(async () => {
   await migrate(pool);
   await migrate(pool); // Every restart runs this again.
   now = new Date('2026-12-20T18:00:00Z');
+  live = config;
+  listeners.clear();
   server = await startServer({
-    config,
+    config: source,
     store: new Store(pool),
-    heckler: new Heckler(config.quips),
+    heckler: new Heckler(() => source.current.quips),
     timeZone: 'America/Chicago',
     now: () => now,
     token: TOKEN,
@@ -201,6 +216,22 @@ it('pushes a change to an open screen', async () => {
     await hub.logEntry({ entry: pushups(20) });
   }
   expect(seen).toEqual([undefined, 20]);
+});
+
+it('uses a new cadence at once, and tells an open screen', async () => {
+  await log('pushups', 'reps', 10, daysAgo(2));
+  const seen: (TrackerState | undefined)[] = [];
+  for await (const { statuses } of hub.watchToday({})) {
+    seen.push(statuses.find((s) => s.trackerId === 'pushups')?.state);
+    if (seen.length === 2) break;
+    changeConfig({
+      ...config,
+      trackers: config.trackers.map((t) => (t.id === 'pushups' ? { ...t, everyDays: 3 } : t)),
+    });
+  }
+  expect(seen).toEqual([TrackerState.OVERDUE, TrackerState.RESTING]);
+  const listed = (await hub.listTrackers({})).trackers.find((t) => t.id === 'pushups');
+  expect(listed?.everyDays).toBe(3);
 });
 
 it('mocks what is overdue, and stops once it is done', async () => {
