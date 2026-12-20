@@ -3,13 +3,13 @@
 A personal tracker for training and habits, with a TV screensaver that keeps score and
 heckles you when you skip. *Vis* is Latin for "strength", and short for "visualization".
 
-Early days: the phone app, TV app and hub each run, but they are not connected yet.
+Early days: the phone app talks to the hub. The TV app runs on its own, and isn't connected yet.
 
 | Part | What it does |
 | --- | --- |
 | [`hub/`](hub) | The server (TypeScript, ConnectRPC, Postgres). Keeps every tracker and entry, streams today's status, and picks the insults. |
 | [`proto/`](proto/visomega/v1/hub.proto) | The contract between the hub and every device. |
-| [`phone/`](phone) | Android app (Kotlin, Compose). Reads workouts, heart rate, sleep and steps from Health Connect, and exports them as CSV. No internet permission yet. |
+| [`phone/`](phone) | Android app (Kotlin, Compose). Shows today's status live from the hub, logs anything by hand, and sends workouts, sleep, weight, steps, resting heart rate and HRV from Health Connect to the hub about once an hour on Wi-Fi. |
 | [`tv/`](tv) | Android TV screensaver (Kotlin). An animated scene with generated insults. Warning: they swear. |
 | [`docs/ideas.md`](docs/ideas.md) | Where this is going. |
 
@@ -60,5 +60,21 @@ pnpm lint && pnpm typecheck && pnpm test
 The apps need the Android SDK and JDK 17 or newer:
 
 ```sh
-./gradlew :phone:assembleDebug :tv:assembleDebug :tv:testDebugUnitTest
+./gradlew :phone:assembleDebug :tv:assembleDebug :phone:testDebugUnitTest :tv:testDebugUnitTest
 ```
+
+The phone app is generated from the same [`hub.proto`](proto/visomega/v1/hub.proto) as the hub,
+so a change there shows up as a compile error in whichever side wasn't updated.
+
+## Put the phone app on a phone
+
+Needs Android 14 or newer, on the same network as the hub.
+
+1. Turn on Developer options and **Wireless debugging**, then pair with
+   `adb pair IP:PORT CODE` (from **Pair device with pairing code**).
+2. `adb install -r phone/build/outputs/apk/debug/phone-debug.apk`
+3. Open the app, enter the hub's address (`http://MAC_IP:8080`) and the `HUB_TOKEN` from `.env`,
+   and tap **Connect**. Then tap **Allow Health Connect**.
+
+To update, build and run step 2 again. Entries, settings and permissions are kept. Builds are signed with `~/.android/debug.keystore`; a build signed with a
+different key can't update the app, so keep that file with your backups.

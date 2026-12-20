@@ -23,6 +23,7 @@
     "name": "Weight",
     "group": "Body and fuel",
     "everyDays": 7,
+    "quips": "weighin",
     "metrics": [{ "id": "weight", "unit": "lb", "kind": "latest" }]
   },
   {
@@ -50,5 +51,34 @@
     "everyDays": 1,
     "quips": "music",
     "metrics": [{ "id": "minutes", "unit": "min", "kind": "sum" }]
+  },
+  {
+    "id": "sleep",
+    "name": "Sleep",
+    "group": "Recovery",
+    "everyDays": 1,
+    "quips": "sleep",
+    "metrics": [{ "id": "minutes", "unit": "min", "kind": "sum" }]
+  },
+  {
+    "id": "steps",
+    "name": "Steps",
+    "group": "Engine",
+    "everyDays": 1,
+    "metrics": [{ "id": "steps", "unit": "steps", "kind": "latest" }]
+  },
+  {
+    "id": "resting_hr",
+    "name": "Resting heart rate",
+    "group": "Recovery",
+    "everyDays": 1,
+    "metrics": [{ "id": "bpm", "unit": "bpm", "kind": "latest" }]
+  },
+  {
+    "id": "hrv",
+    "name": "Heart rate variability",
+    "group": "Recovery",
+    "everyDays": 1,
+    "metrics": [{ "id": "rmssd", "unit": "ms", "kind": "latest" }]
   }
 ]
