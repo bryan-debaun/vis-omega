@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "dev.bryandebaun.visomega.tv"
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig {
         applicationId = "dev.bryandebaun.visomega.tv"
         minSdk = 28
@@ -19,5 +19,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":client"))
+    // Dispatchers.Main. The phone gets it through its AndroidX libraries; the TV has none of those.
+    implementation(libs.coroutines.android)
     testImplementation(libs.junit)
 }

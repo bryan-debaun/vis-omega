@@ -3,14 +3,15 @@
 A personal tracker for training and habits, with a TV screensaver that keeps score and
 heckles you when you skip. *Vis* is Latin for "strength", and short for "visualization".
 
-Early days: the phone app talks to the hub. The TV app runs on its own, and isn't connected yet.
+Early days: the phone and TV apps both talk to the hub. The look is a placeholder ([#6](https://github.com/bryan-debaun/vis-omega/issues/6)).
 
 | Part | What it does |
 | --- | --- |
 | [`hub/`](hub) | The server (TypeScript, ConnectRPC, Postgres). Keeps every tracker and entry, streams today's status, and picks the insults. |
 | [`proto/`](proto/visomega/v1/hub.proto) | The contract between the hub and every device. |
 | [`phone/`](phone) | Android app (Kotlin, Compose). Shows today's status live from the hub, logs anything by hand, and sends workouts, sleep, weight, steps, resting heart rate and HRV from Health Connect to the hub about every 15 minutes on Wi-Fi. |
-| [`tv/`](tv) | Android TV screensaver (Kotlin). An animated scene with generated insults. Warning: they swear. |
+| [`tv/`](tv) | Android TV screensaver (Kotlin). Shows today's status and the hub's insults, live while it's on screen, and the last ones it got if the hub is off. Warning: they swear. |
+| [`client/`](client) | The hub client both apps share, generated from `proto/`. |
 | [`docs/ideas.md`](docs/ideas.md) | Where this is going. |
 
 Personal health data never belongs in this repository. Exports go in `data/`, which Git
@@ -78,3 +79,32 @@ Needs Android 14 or newer, on the same network as the hub.
 
 To update, build and run step 2 again. Entries, settings and permissions are kept. Builds are signed with `~/.android/debug.keystore`; a build signed with a
 different key can't update the app, so keep that file with your backups.
+
+## Put the screensaver on a TV
+
+Needs Android TV or Google TV, on the same network as the hub.
+
+1. On the TV, turn on Developer options (**Settings → System → About**, press **Android TV OS
+   build** seven times) and **Wireless debugging**, then pair with `adb pair IP:PORT CODE`.
+2. `adb install -r tv/build/outputs/apk/debug/tv-debug.apk`
+3. Give it the hub's address and token. The TV has no settings screen yet, so write them in from
+   the Mac (debug builds only):
+
+   ```sh
+   printf '<map><string name="address">http://MAC_IP:8080</string><string name="token">%s</string></map>' \
+     "$(grep '^HUB_TOKEN=' .env | cut -d= -f2)" |
+     adb shell "run-as dev.bryandebaun.visomega.tv sh -c 'mkdir -p shared_prefs && cat > shared_prefs/hub.xml'"
+   ```
+
+   Add `<boolean name="clean" value="true" />` inside `<map>` to leave out the swearing.
+4. Make it the screensaver. Google TV hides other apps' screensavers in Settings, so use adb:
+
+   ```sh
+   adb shell settings put secure screensaver_components dev.bryandebaun.visomega.tv/.OmegaDream
+   ```
+
+   To go back to Google's Ambient mode:
+   `adb shell settings put secure screensaver_components com.google.android.apps.tv.dreamx/.service.Backdrop`
+
+It connects to the hub only while it's showing. Opening **Vis Omega** from the TV's apps shows the
+same picture, for a quick check.
