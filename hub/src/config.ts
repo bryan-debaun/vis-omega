@@ -1,5 +1,5 @@
-import quipsJson from '../config/quips.json' with { type: 'json' };
-import trackersJson from '../config/trackers.json' with { type: 'json' };
+import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 
 export type Metric = { id: string; unit: string; kind: 'sum' | 'latest' };
 export type Tracker = {
@@ -57,12 +57,121 @@ function problems({ trackers, quips }: Config): string[] {
   return found;
 }
 
-/** Adding a tracker means editing JSON, so a mistake stops the hub with a clear message. */
+/** Adding a tracker means editing JSON, so a mistake comes with a clear message. */
 export function checkConfig(config: Config): Config {
   const found = problems(config);
   if (found.length > 0) throw new Error(`Problems in hub/config:\n- ${found.join('\n- ')}`);
   return config;
 }
 
-export const loadConfig = (): Config =>
-  checkConfig({ trackers: trackersJson as Tracker[], quips: quipsJson as Config['quips'] });
+/** Where trackers.json and quips.json live. Docker mounts the repo's copy here. */
+export const CONFIG_DIR = new URL('../config/', import.meta.url);
+
+const FILES = ['trackers.json', 'quips.json'] as const;
+type Texts = readonly [string, string];
+
+function parse([trackers, quips]: Texts): Config {
+  const read = (text: string, file: string): unknown => {
+    try {
+      return JSON.parse(text);
+    } catch (error) {
+      throw new Error(
+        `Problems in hub/config:\n- ${file} is not valid JSON: ${(error as Error).message}`,
+      );
+    }
+  };
+  return checkConfig({
+    trackers: read(trackers, FILES[0]) as Tracker[],
+    quips: read(quips, FILES[1]) as Config['quips'],
+  });
+}
+
+const readTexts = (dir: URL): Texts => [
+  readFileSync(new URL(FILES[0], dir), 'utf8'),
+  readFileSync(new URL(FILES[1], dir), 'utf8'),
+];
+
+/** Reads the config once. A mistake throws, so the hub refuses to start. */
+export const loadConfig = (dir: URL = CONFIG_DIR): Config => parse(readTexts(dir));
+
+/** The settings in force right now, and a way to hear when they change. */
+export type ConfigSource = {
+  readonly current: Config;
+  onChange(listener: () => void): void;
+};
+
+/** Settings that never change, for tests. */
+export const fixedConfig = (config: Config): ConfigSource => ({
+  current: config,
+  onChange() {},
+});
+
+export type WatchOptions = {
+  intervalMs?: number;
+  log?: (message: string) => void;
+};
+
+/**
+ * Loads the config, then checks the files every couple of seconds and swaps in a changed
+ * version. Polling, not fs.watch: editors save by replacing the file, and file events do not
+ * always cross a Docker bind mount. A mistake is logged and the last good settings stay.
+ */
+export function watchConfig(dir: URL = CONFIG_DIR, options: WatchOptions = {}) {
+  const { intervalMs = 2_000, log = console.log } = options;
+  let texts = readTexts(dir);
+  let current = parse(texts);
+  let reported = '';
+  const listeners = new Set<() => void>();
+
+  const check = async () => {
+    let next: Texts;
+    try {
+      next = [
+        await readFile(new URL(FILES[0], dir), 'utf8'),
+        await readFile(new URL(FILES[1], dir), 'utf8'),
+      ];
+    } catch (error) {
+      // Mid-save, a file can be missing for a moment. Try again next time.
+      return report(`config not reloaded: ${(error as Error).message}`);
+    }
+    if (next[0] === texts[0] && next[1] === texts[1]) return;
+    try {
+      const config = parse(next);
+      texts = next;
+      current = config;
+      reported = '';
+      log(`config reloaded: ${describe(config)}`);
+      for (const listener of listeners) listener();
+    } catch (error) {
+      report(`config not reloaded, keeping the last good one. ${(error as Error).message}`);
+    }
+  };
+  // Say each problem once, not every couple of seconds until it is fixed.
+  const report = (message: string) => {
+    if (message !== reported) log(message);
+    reported = message;
+  };
+
+  let running = Promise.resolve();
+  const timer = setInterval(() => {
+    running = running.then(check);
+  }, intervalMs);
+  timer.unref();
+
+  return {
+    get current() {
+      return current;
+    },
+    onChange(listener: () => void) {
+      listeners.add(listener);
+    },
+    /** Checks right away, for tests. */
+    check: () => (running = running.then(check)),
+    close: () => clearInterval(timer),
+  } satisfies ConfigSource & Record<string, unknown>;
+}
+
+const describe = ({ trackers }: Config): string =>
+  trackers
+    .map((t) => `${t.id} every ${t.everyDays === 1 ? 'day' : `${t.everyDays} days`}`)
+    .join(', ');

@@ -37,8 +37,11 @@ docker compose exec -T db pg_dump -U hub hub > backup.sql
 
 ## Add a tracker or an insult
 
-Edit [`trackers.json`](hub/config/trackers.json) or [`quips.json`](hub/config/quips.json),
-then run step 2 again. The hub refuses to start if something in them is wrong, and says what.
+Edit [`trackers.json`](hub/config/trackers.json) or [`quips.json`](hub/config/quips.json)
+and save. The running hub checks them every couple of seconds and applies a change at once,
+with no restart; screens showing today's status update straight away. If something in them
+is wrong, the hub keeps the last good version and says what in its log
+(`docker compose logs --tail 20 hub`). At startup, a mistake stops the hub instead.
 
 - `everyDays` is how often it should happen: 1 is daily, 7 is weekly.
 - `kind` is `sum` if entries add up over a day, or `latest` if the newest one is the value.

@@ -20,12 +20,13 @@ function fill(text: string, status?: Status): string | undefined {
 
 /** Picks lines about whatever is overdue, using every line before repeating one. */
 export class Heckler {
-  readonly #quips: Config['quips'];
+  readonly #quips: () => Config['quips'];
   readonly #random: () => number;
   readonly #lastUsed = new Map<string, number>();
   #turn = 0;
 
-  constructor(quips: Config['quips'], random: () => number = Math.random) {
+  /** Takes a function, so lines added while the hub runs are used. */
+  constructor(quips: () => Config['quips'], random: () => number = Math.random) {
     this.#quips = quips;
     this.#random = random;
   }
@@ -46,7 +47,7 @@ export class Heckler {
   }
 
   #options(set: string | undefined, clean: boolean, status?: Status): Option[] {
-    const lines: QuipTemplate[] = set === undefined ? [] : (this.#quips[set] ?? []);
+    const lines: QuipTemplate[] = set === undefined ? [] : (this.#quips()[set] ?? []);
     return lines
       .filter((q) => !(clean && q.swears))
       .flatMap(({ text: template }) => {

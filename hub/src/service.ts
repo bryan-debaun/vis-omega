@@ -8,13 +8,14 @@ import {
   MetricKind,
   TrackerState,
 } from '../gen/visomega/v1/hub_pb.js';
-import type { Config } from './config.ts';
+import type { ConfigSource } from './config.ts';
 import type { Heckler } from './quips.ts';
 import { localDate, type State } from './status.ts';
 import { type Entry, ReplaceError, type Store } from './store.ts';
 
 export type Deps = {
-  config: Config;
+  /** Read fresh on every call, because the files can change while the hub runs. */
+  config: ConfigSource;
   store: Store;
   heckler: Heckler;
   timeZone: string;
@@ -50,7 +51,7 @@ function checkDate(text: string, name: string): string {
   return text;
 }
 
-/** Wakes every open stream when something is logged. */
+/** Wakes every open stream when something is logged or the config changes. */
 class Changes {
   #next = Promise.withResolvers<void>();
 
@@ -80,10 +81,13 @@ async function nextWake(change: Promise<void>, signal: AbortSignal): Promise<voi
 export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
   const { config, store, heckler, timeZone, now } = deps;
   const changes = new Changes();
+  // A new cadence can change who is due or overdue, so the TVs hear about it straight away.
+  config.onChange(() => changes.announce());
   const today = () => localDate(now(), timeZone);
+  const trackers = () => config.current.trackers;
 
   const findMetric = (trackerId: string, metricId: string) => {
-    const tracker = config.trackers.find((t) => t.id === trackerId);
+    const tracker = trackers().find((t) => t.id === trackerId);
     const metric = tracker?.metrics.find((m) => m.id === metricId);
     if (!metric) throw invalid(`there is no metric "${metricId}" on a tracker "${trackerId}"`);
     return metric;
@@ -105,7 +109,7 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
   return {
     listTrackers() {
       return {
-        trackers: config.trackers.map(({ id, name, group, everyDays, metrics }) => ({
+        trackers: trackers().map(({ id, name, group, everyDays, metrics }) => ({
           id,
           name,
           group,
@@ -148,7 +152,7 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
         const change = changes.next;
         const date = today();
         const [statuses, entries] = await Promise.all([
-          store.statuses(config.trackers, date),
+          store.statuses(trackers(), date),
           store.entriesOn(date),
         ]);
         yield {
@@ -173,7 +177,7 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
 
     async getQuips({ count, clean }) {
       if (count < 1 || count > 20) throw invalid('count must be between 1 and 20');
-      return { quips: heckler.pick(await store.statuses(config.trackers, today()), count, clean) };
+      return { quips: heckler.pick(await store.statuses(trackers(), today()), count, clean) };
     },
   };
 }
