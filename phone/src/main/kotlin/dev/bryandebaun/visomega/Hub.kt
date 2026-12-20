@@ -35,7 +35,16 @@ class Settings(context: Context) {
         get() = prefs.getString("token", null).orEmpty()
         set(value) = prefs.edit().putString("token", value).apply()
 
-    /** When the last Health Connect sync started, so the next one can begin a little before it. */
+    /** Health Connect's bookmark: the next sync asks for whatever changed after it. */
+    var changesToken: String?
+        get() = prefs.getString("changesToken", null)
+        set(value) = prefs.edit().putString("changesToken", value).apply()
+
+    /** The record types [changesToken] covers. */
+    var changesTypes: String
+        get() = prefs.getString("changesTypes", null).orEmpty()
+        set(value) = prefs.edit().putString("changesTypes", value).apply()
+
     var lastSync: Instant?
         get() = prefs.getLong("lastSync", 0).takeIf { it > 0 }?.let(Instant::ofEpochMilli)
         set(value) = prefs.edit().putLong("lastSync", value?.toEpochMilli() ?: 0).apply()
