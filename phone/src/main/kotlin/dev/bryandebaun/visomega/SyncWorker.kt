@@ -1,0 +1,35 @@
+package dev.bryandebaun.visomega
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+
+/** Sends new Health Connect readings to the hub about once an hour, even with the app closed. */
+class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = try {
+        HealthSync.run(applicationContext)
+        Result.success()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // Usually the hub is unreachable, such as when the phone is away from home. Try later.
+        Result.retry()
+    }
+
+    companion object {
+        fun schedule(context: Context) {
+            val request = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.HOURS)
+                .setConstraints(Constraints(requiredNetworkType = NetworkType.UNMETERED))
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork("health-sync", ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
+    }
+}

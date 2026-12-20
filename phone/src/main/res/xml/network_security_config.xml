@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The hub has no TLS (see the README), so plain HTTP has to be allowed. The address is typed in
+  Settings, so it can't be listed here; the app talks to nothing but the hub.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

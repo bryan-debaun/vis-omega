@@ -1,115 +1,301 @@
 package dev.bryandebaun.visomega
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bryandebaun.visomega.v1.Tracker
+import dev.bryandebaun.visomega.v1.TrackerState
+import dev.bryandebaun.visomega.v1.TrackerStatus
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val DAYS = 30L
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val available = HealthConnectClient.getSdkStatus(this) == HealthConnectClient.SDK_AVAILABLE
-        val reader = if (available) HealthReader(HealthConnectClient.getOrCreate(this)) else null
-        val exportDir = getExternalFilesDir(null) ?: filesDir
+        if (Settings(this).configured) SyncWorker.schedule(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(Modifier.fillMaxSize()) { ProbeScreen(reader, exportDir) }
+                Surface(Modifier.fillMaxSize()) { App() }
             }
         }
     }
 }
 
 @Composable
-private fun ProbeScreen(reader: HealthReader?, exportDir: File) {
-    val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf("Reads the last $DAYS days. Nothing leaves this phone.") }
-    var busy by remember { mutableStateOf(false) }
+private fun App(model: AppModel = viewModel()) {
+    val state by model.state.collectAsStateWithLifecycle()
+    var showSettings by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
-    fun read(reader: HealthReader) {
-        busy = true
-        status = "Reading…"
-        scope.launch {
-            status = try {
-                withContext(Dispatchers.IO) { export(reader, exportDir) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                "Failed: ${e.javaClass.simpleName}: ${e.message}"
-            } finally {
-                busy = false
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            model.clearMessage()
+        }
+    }
+    BackHandler(enabled = showSettings && state.configured) { showSettings = false }
+
+    if (showSettings || !state.configured) {
+        SettingsScreen(state, model, onDone = { showSettings = false })
+    } else {
+        TodayScreen(state, model, onSettings = { showSettings = true })
+    }
+}
+
+@Composable
+private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit) {
+    var logging by remember { mutableStateOf<Tracker?>(null) }
+    val statuses = state.today?.statusesList.orEmpty().associateBy { it.trackerId }
+
+    Column(
+        Modifier.safeDrawingPadding().padding(20.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Vis Omega", style = MaterialTheme.typography.headlineLarge)
+        state.quip?.let {
+            Text("“$it”", style = MaterialTheme.typography.titleMedium, fontStyle = FontStyle.Italic)
+        }
+        if (!state.connected) {
+            Text(state.problem ?: "Connecting…", color = MaterialTheme.colorScheme.error)
+        }
+
+        for ((group, trackers) in state.trackers.groupBy { it.group }) {
+            Text(group, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+            for (tracker in trackers) {
+                TrackerCard(tracker, statuses[tracker.id], onLog = { logging = tracker })
             }
+        }
+
+        Text(
+            state.syncReport.ifEmpty { "Health Connect has not been synced yet." },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = !state.syncing, onClick = model::syncNow) {
+                Text(if (state.syncing) "Syncing…" else "Sync Health Connect")
+            }
+            OutlinedButton(onClick = onSettings) { Text("Settings") }
         }
     }
 
+    logging?.let { tracker ->
+        LogDialog(tracker, onDismiss = { logging = null }, onLog = { values ->
+            model.log(tracker.id, values)
+            logging = null
+        })
+    }
+}
+
+@Composable
+private fun TrackerCard(tracker: Tracker, status: TrackerStatus?, onLog: () -> Unit) {
+    val (label, color) = when (status?.state) {
+        TrackerState.TRACKER_STATE_DONE -> "Done" to Color(0xFF7BC67B)
+        TrackerState.TRACKER_STATE_RESTING -> "Resting" to Color(0xFF9E9E9E)
+        TrackerState.TRACKER_STATE_DUE -> "Due today" to Color(0xFFE0B040)
+        TrackerState.TRACKER_STATE_OVERDUE -> {
+            val days = status.daysOff
+            "Overdue, $days ${if (days == 1) "day" else "days"} off" to Color(0xFFE57373)
+        }
+        TrackerState.TRACKER_STATE_NOT_STARTED -> "Not started" to Color(0xFF9E9E9E)
+        else -> "…" to Color(0xFF9E9E9E)
+    }
+    val values = tracker.metricsList.mapNotNull { m ->
+        status?.valuesMap?.get(m.id)?.let { "${number(it)} ${m.unit}" }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tracker.name, style = MaterialTheme.typography.titleMedium)
+                Text(label, color = color, style = MaterialTheme.typography.bodyMedium)
+                if (values.isNotEmpty()) {
+                    Text(values.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            TextButton(onClick = onLog) { Text("Log") }
+        }
+    }
+}
+
+@Composable
+private fun LogDialog(tracker: Tracker, onDismiss: () -> Unit, onLog: (Map<String, Double>) -> Unit) {
+    val typed = remember { mutableStateMapOf<String, String>() }
+    val values = tracker.metricsList.mapNotNull { m ->
+        typed[m.id]?.toDoubleOrNull()?.takeIf { it > 0 }?.let { m.id to it }
+    }.toMap()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Log ${tracker.name.lowercase()}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (metric in tracker.metricsList) {
+                    OutlinedTextField(
+                        value = typed[metric.id].orEmpty(),
+                        onValueChange = { typed[metric.id] = it },
+                        label = { Text("${metric.id.replace('_', ' ')} (${metric.unit})") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                }
+                if (tracker.metricsCount > 1) {
+                    Text("Leave a box empty to skip it.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = values.isNotEmpty(), onClick = { onLog(values) }) { Text("Log") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun SettingsScreen(state: UiState, model: AppModel, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var address by remember { mutableStateOf(state.address) }
+    var token by remember { mutableStateOf("") }
+    var exportStatus by remember { mutableStateOf("") }
+    val available = remember {
+        HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
+    }
     val askPermission = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
     ) { granted ->
-        if (granted.isEmpty()) status = "No permissions granted, so there is nothing to read." else reader?.let(::read)
+        val missing = HealthSync.PERMISSIONS.count { it !in granted }
+        val text = if (missing == 0) "All allowed." else "$missing permissions are still off."
+        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     }
 
     Column(
-        Modifier.safeDrawingPadding().padding(24.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.safeDrawingPadding().padding(20.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Vis Omega", style = MaterialTheme.typography.headlineLarge)
-        if (reader == null) {
+        Text("Settings", style = MaterialTheme.typography.headlineLarge)
+        Text("The hub", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            value = address,
+            onValueChange = { address = it },
+            label = { Text("Address") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = token,
+            onValueChange = { token = it },
+            label = { Text(if (state.configured) "Token (leave empty to keep it)" else "Token") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            "The token is HUB_TOKEN in the hub's .env file. Connections are not encrypted, " +
+                "so use this only on the home network.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                enabled = address.isNotBlank() && (token.isNotBlank() || state.configured),
+                onClick = { model.connect(address, token.ifBlank { Settings(context).token }) },
+            ) { Text("Connect") }
+            if (state.configured) OutlinedButton(onClick = onDone) { Text("Done") }
+        }
+
+        Text(
+            "Health Connect",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        if (!available) {
             Text("Health Connect is not available on this phone.")
         } else {
-            Button(
-                enabled = !busy,
-                onClick = {
-                    scope.launch {
-                        if (reader.granted().containsAll(HealthReader.PERMISSIONS)) read(reader)
-                        else askPermission.launch(HealthReader.PERMISSIONS)
+            Text(
+                "Workouts, sleep, weight, steps, resting heart rate and HRV go to the hub about " +
+                    "once an hour on Wi-Fi, including in the background.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Button(onClick = { askPermission.launch(HealthSync.PERMISSIONS) }) {
+                Text("Allow Health Connect")
+            }
+            OutlinedButton(onClick = {
+                exportStatus = "Reading…"
+                scope.launch {
+                    exportStatus = try {
+                        val dir = context.getExternalFilesDir(null) ?: context.filesDir
+                        withContext(Dispatchers.IO) {
+                            export(HealthReader(HealthConnectClient.getOrCreate(context)), dir)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        "Failed: ${e.message}"
                     }
-                },
-            ) { Text("Read my data") }
-            Text(status)
+                }
+            }) { Text("Export the last 30 days to files") }
+            if (exportStatus.isNotEmpty()) Text(exportStatus, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
 
-/** Writes the three files and returns the coverage report to show on screen. */
+/** Writes coverage.txt, workouts.csv and daily.csv, and says so. */
 private suspend fun export(reader: HealthReader, dir: File): String {
+    val days = 30L
     val granted = reader.granted()
-    val report = reader.coverage(DAYS, granted).joinToString("\n") { c ->
+    val report = reader.coverage(days, granted).joinToString("\n") { c ->
         val from = if (c.sources.isEmpty()) "" else "  (${c.sources.joinToString()})"
         "${c.type}: ${c.count}$from"
     }
-    val skipped = HealthReader.PERMISSIONS.count { it !in granted }
-    val text = "Records in the last $DAYS days\n\n$report" +
-        if (skipped > 0) "\n\n$skipped data types were not allowed, so they are missing here." else ""
-    File(dir, "coverage.txt").writeText(text + "\n")
-    File(dir, "workouts.csv").writeText(reader.workoutsCsv(DAYS, granted))
-    File(dir, "daily.csv").writeText(reader.dailyCsv(DAYS, granted))
-    return "$text\n\nSaved coverage.txt, workouts.csv and daily.csv."
+    File(dir, "coverage.txt").writeText("Records in the last $days days\n\n$report\n")
+    File(dir, "workouts.csv").writeText(reader.workoutsCsv(days, granted))
+    File(dir, "daily.csv").writeText(reader.dailyCsv(days, granted))
+    return "Saved coverage.txt, workouts.csv and daily.csv."
 }
+
+private fun number(value: Double): String =
+    if (value % 1.0 == 0.0) value.toLong().toString() else "%.1f".format(value)

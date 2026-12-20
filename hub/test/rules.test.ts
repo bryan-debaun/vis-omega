@@ -67,8 +67,15 @@ describe('quips', () => {
     expect(lines.filter((l) => /shit|\bass\b|assed|damn|cazzo/i.test(l))).toEqual([]);
   });
 
-  it('never mocks weight or water', () => {
-    const lines = pick([overdue('weight', 30), overdue('water', 5)], 10);
+  it('mocks a skipped weigh-in, never the number', () => {
+    const lines = pick([overdue('weight', 9, { weight: 187.4 })], 12);
+    expect(lines.every((q) => q.trackerId === 'weight')).toBe(true);
+    expect(lines.some((q) => q.text.includes('9 days'))).toBe(true);
+    expect(lines.filter((q) => q.text.includes('187'))).toEqual([]);
+  });
+
+  it('never mocks water', () => {
+    const lines = pick([overdue('water', 5)], 10);
     expect(lines.every((q) => q.trackerId === '')).toBe(true);
   });
 });

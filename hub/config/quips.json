@@ -37,5 +37,30 @@
     { "text": "Verdi premiered an opera at 79. At this rate you'll know a scale by then." },
     { "text": "{days} off. Your instrument called. It's seeing other people." },
     { "text": "{days} off. Mozart was six and already outworking your lazy ass.", "swears": true }
+  ],
+  "weighin": [
+    { "text": "{days} since you stepped on the scale. It's not judging you. I am." },
+    { "text": "The scale has waited {days}. It's starting to think you're seeing other scales." },
+    { "text": "{days} without a weigh-in. You can't improve a number you refuse to look at." },
+    {
+      "text": "No weigh-in for {days}. Thirty seconds, shoes off, done. Even you can manage that."
+    },
+    { "text": "{days} dodging the scale. It has one job and you won't let it do it." },
+    {
+      "text": "{days} without weighing in. The scale isn't broken, you're avoiding it, damn it.",
+      "swears": true
+    }
+  ],
+  "sleep": [
+    {
+      "text": "No sleep on record for {days}. Either you're a vampire or the watch is in a drawer."
+    },
+    { "text": "{days} of mystery nights. The watch can't count sheep from the nightstand." },
+    { "text": "{days} without sleep data. Recovery is part of training, not a rumor." },
+    { "text": "Your watch slept alone {days} running. Rude." },
+    {
+      "text": "{days} with no sleep logged. Charge the damn watch before bed, not during it.",
+      "swears": true
+    }
   ]
 }
