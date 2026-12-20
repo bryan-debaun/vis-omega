@@ -17,7 +17,7 @@
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_NUTRITION" />
     <uses-permission android:name="android.permission.health.READ_HYDRATION" />
-    <!-- So the hourly sync works with the app closed. -->
+    <!-- So the background sync works with the app closed. -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <!-- allowBackup is off so exports are not copied to a cloud backup. -->
