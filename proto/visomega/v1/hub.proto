@@ -1,0 +1,145 @@
+syntax = "proto3";
+
+package visomega.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "dev.bryandebaun.visomega.v1";
+
+// The hub keeps every tracker and entry. Phones, TVs and browsers all speak this contract.
+service HubService {
+  rpc ListTrackers(ListTrackersRequest) returns (ListTrackersResponse);
+  // Safe to retry: sending the same id twice records it once.
+  rpc LogEntry(LogEntryRequest) returns (LogEntryResponse);
+  rpc UndoEntry(UndoEntryRequest) returns (UndoEntryResponse);
+  // Sends today's status at once, then again after every change and at least once a minute.
+  rpc WatchToday(WatchTodayRequest) returns (stream WatchTodayResponse);
+  rpc GetHistory(GetHistoryRequest) returns (GetHistoryResponse);
+  rpc GetQuips(GetQuipsRequest) returns (GetQuipsResponse);
+}
+
+message Tracker {
+  string id = 1;
+  string name = 2;
+  // Profile section, such as "Strength" or "Mind".
+  string group = 3;
+  repeated Metric metrics = 4;
+  // How often it should happen: 1 is daily, 7 is weekly.
+  int32 every_days = 5;
+}
+
+message Metric {
+  string id = 1;
+  string unit = 2;
+  MetricKind kind = 3;
+}
+
+enum MetricKind {
+  METRIC_KIND_UNSPECIFIED = 0;
+  // Entries add up over a day, such as reps or minutes.
+  METRIC_KIND_SUM = 1;
+  // The newest entry is the value, such as weight or words known.
+  METRIC_KIND_LATEST = 2;
+}
+
+message Entry {
+  // A UUID made by the device that logged it.
+  string id = 1;
+  string tracker_id = 2;
+  string metric_id = 3;
+  double value = 4;
+  google.protobuf.Timestamp occurred_at = 5;
+  // Where the number came from, such as "phone", "tv" or "duolingo".
+  string source = 6;
+}
+
+enum TrackerState {
+  TRACKER_STATE_UNSPECIFIED = 0;
+  // Never logged, so there is nothing to nag about yet.
+  TRACKER_STATE_NOT_STARTED = 1;
+  TRACKER_STATE_DONE = 2;
+  // Not done today, and not expected today either.
+  TRACKER_STATE_RESTING = 3;
+  TRACKER_STATE_DUE = 4;
+  TRACKER_STATE_OVERDUE = 5;
+}
+
+message TrackerStatus {
+  string tracker_id = 1;
+  TrackerState state = 2;
+  // Whole days missed since the last entry. Today does not count until it is over.
+  int32 days_off = 3;
+  // Metric id to today's total, or to the newest value for METRIC_KIND_LATEST.
+  map<string, double> values = 4;
+}
+
+message ListTrackersRequest {}
+
+message ListTrackersResponse {
+  repeated Tracker trackers = 1;
+}
+
+message LogEntryRequest {
+  Entry entry = 1;
+  // Set to correct an earlier entry. The old one is kept, but no longer counts.
+  optional string replaces = 2;
+}
+
+message LogEntryResponse {
+  Entry entry = 1;
+}
+
+message UndoEntryRequest {
+  // A new UUID for the undo itself, so it can be retried safely too.
+  string id = 1;
+  string entry_id = 2;
+}
+
+message UndoEntryResponse {}
+
+message WatchTodayRequest {}
+
+message WatchTodayResponse {
+  // The hub's local date, as YYYY-MM-DD.
+  string date = 1;
+  repeated TrackerStatus statuses = 2;
+  // What was logged today, newest first.
+  repeated Entry entries = 3;
+}
+
+message GetHistoryRequest {
+  string tracker_id = 1;
+  string metric_id = 2;
+  // Both inclusive, as YYYY-MM-DD.
+  string from = 3;
+  string to = 4;
+}
+
+message HistoryPoint {
+  string date = 1;
+  double value = 2;
+  // Separate points per source, because two apps may not count the same way.
+  string source = 3;
+}
+
+message GetHistoryResponse {
+  repeated HistoryPoint points = 1;
+}
+
+message GetQuipsRequest {
+  // Between 1 and 20. Ask for spares to show when the hub is unreachable.
+  int32 count = 1;
+  // Leaves out the swearing.
+  bool clean = 2;
+}
+
+message Quip {
+  string text = 1;
+  // Empty when nothing is overdue and the line is grudging praise.
+  string tracker_id = 2;
+}
+
+message GetQuipsResponse {
+  repeated Quip quips = 1;
+}

@@ -1,0 +1,179 @@
+import { create } from '@bufbuild/protobuf';
+import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import {
+  type Entry as EntryMessage,
+  EntrySchema,
+  type HubService,
+  MetricKind,
+  TrackerState,
+} from '../gen/visomega/v1/hub_pb.js';
+import type { Config } from './config.ts';
+import type { Heckler } from './quips.ts';
+import { localDate, type State } from './status.ts';
+import { type Entry, ReplaceError, type Store } from './store.ts';
+
+export type Deps = {
+  config: Config;
+  store: Store;
+  heckler: Heckler;
+  timeZone: string;
+  now: () => Date;
+};
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const RESEND_MS = 60_000;
+
+const STATES: Record<State, TrackerState> = {
+  not_started: TrackerState.NOT_STARTED,
+  done: TrackerState.DONE,
+  resting: TrackerState.RESTING,
+  due: TrackerState.DUE,
+  overdue: TrackerState.OVERDUE,
+};
+
+const invalid = (message: string) => new ConnectError(message, Code.InvalidArgument);
+
+const toMessage = (e: Entry): EntryMessage =>
+  create(EntrySchema, { ...e, occurredAt: timestampFromDate(e.occurredAt) });
+
+function checkUuid(id: string, name: string): string {
+  if (!UUID.test(id)) throw invalid(`${name} must be a UUID`);
+  return id.toLowerCase();
+}
+
+function checkDate(text: string, name: string): string {
+  const parsed = new Date(`${text}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text) {
+    throw invalid(`${name} must be a date like 2026-12-20`);
+  }
+  return text;
+}
+
+/** Wakes every open stream when something is logged. */
+class Changes {
+  #next = Promise.withResolvers<void>();
+
+  get next(): Promise<void> {
+    return this.#next.promise;
+  }
+
+  announce(): void {
+    const current = this.#next;
+    this.#next = Promise.withResolvers<void>();
+    current.resolve();
+  }
+}
+
+/** Waits for a change, the resend time or a disconnect, whichever is first. */
+async function nextWake(change: Promise<void>, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return;
+  const { promise: other, resolve } = Promise.withResolvers<void>();
+  const stop = () => resolve();
+  const timer = setTimeout(stop, RESEND_MS);
+  signal.addEventListener('abort', stop, { once: true });
+  await Promise.race([change, other]);
+  clearTimeout(timer);
+  signal.removeEventListener('abort', stop);
+}
+
+export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
+  const { config, store, heckler, timeZone, now } = deps;
+  const changes = new Changes();
+  const today = () => localDate(now(), timeZone);
+
+  const findMetric = (trackerId: string, metricId: string) => {
+    const tracker = config.trackers.find((t) => t.id === trackerId);
+    const metric = tracker?.metrics.find((m) => m.id === metricId);
+    if (!metric) throw invalid(`there is no metric "${metricId}" on a tracker "${trackerId}"`);
+    return metric;
+  };
+
+  const changing = async <T>(work: Promise<T>): Promise<T> => {
+    try {
+      const result = await work;
+      changes.announce();
+      return result;
+    } catch (error) {
+      if (error instanceof ReplaceError) {
+        throw new ConnectError(error.message, Code.FailedPrecondition);
+      }
+      throw error;
+    }
+  };
+
+  return {
+    listTrackers() {
+      return {
+        trackers: config.trackers.map(({ id, name, group, everyDays, metrics }) => ({
+          id,
+          name,
+          group,
+          everyDays,
+          metrics: metrics.map((m) => ({
+            id: m.id,
+            unit: m.unit,
+            kind: m.kind === 'sum' ? MetricKind.SUM : MetricKind.LATEST,
+          })),
+        })),
+      };
+    },
+
+    async logEntry({ entry, replaces }) {
+      if (!entry) throw invalid('entry is missing');
+      const { trackerId, metricId, value, source } = entry;
+      const id = checkUuid(entry.id, 'entry.id');
+      findMetric(trackerId, metricId);
+      if (!Number.isFinite(value) || value <= 0) throw invalid('entry.value must be above zero');
+      if (!source) throw invalid('entry.source is missing');
+      const occurredAt = entry.occurredAt ? timestampDate(entry.occurredAt) : now();
+      if (Number.isNaN(occurredAt.getTime())) throw invalid('entry.occurred_at is not a time');
+      const date = localDate(occurredAt, timeZone);
+      if (date > today()) throw invalid('entry.occurred_at is in the future');
+      const replaced = replaces === undefined ? undefined : checkUuid(replaces, 'replaces');
+      const stored = await changing(
+        store.add({ id, trackerId, metricId, value, occurredAt, source }, date, replaced),
+      );
+      return { entry: toMessage(stored) };
+    },
+
+    async undoEntry({ id, entryId }) {
+      await changing(store.undo(checkUuid(id, 'id'), checkUuid(entryId, 'entry_id')));
+      return {};
+    },
+
+    async *watchToday(_request, context) {
+      while (!context.signal.aborted) {
+        // Taken before reading, so a change made while we read is not missed.
+        const change = changes.next;
+        const date = today();
+        const [statuses, entries] = await Promise.all([
+          store.statuses(config.trackers, date),
+          store.entriesOn(date),
+        ]);
+        yield {
+          date,
+          statuses: statuses.map(({ tracker, state, daysOff, values }) => ({
+            trackerId: tracker.id,
+            state: STATES[state],
+            daysOff,
+            values,
+          })),
+          entries: entries.map(toMessage),
+        };
+        await nextWake(change, context.signal);
+      }
+    },
+
+    async getHistory({ trackerId, metricId, from, to }) {
+      const metric = findMetric(trackerId, metricId);
+      const [start, end] = [checkDate(from, 'from'), checkDate(to, 'to')];
+      return { points: await store.history(trackerId, metric, start, end) };
+    },
+
+    async getQuips({ count, clean }) {
+      if (count < 1 || count > 20) throw invalid('count must be between 1 and 20');
+      return { quips: heckler.pick(await store.statuses(config.trackers, today()), count, clean) };
+    },
+  };
+}

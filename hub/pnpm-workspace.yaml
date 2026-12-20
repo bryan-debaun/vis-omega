@@ -1,0 +1,7 @@
+# pnpm 11 reads settings here. None of these install scripts are needed: buf ships its binary as
+# an optional dependency, and the others only speed up Testcontainers features we don't use.
+allowBuilds:
+  "@bufbuild/buf": false
+  cpu-features: false
+  protobufjs: false
+  ssh2: false

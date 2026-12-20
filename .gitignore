@@ -7,3 +7,9 @@ local.properties
 # Personal health data. Never commit it.
 /data/*
 !/data/.gitkeep
+
+# Server
+node_modules/
+/hub/gen/
+.env
+/backup*.sql

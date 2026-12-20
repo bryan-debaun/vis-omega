@@ -1,0 +1,230 @@
+import { randomUUID } from 'node:crypto';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import {
+  type Client,
+  Code,
+  ConnectError,
+  createClient,
+  type Interceptor,
+} from '@connectrpc/connect';
+import { createConnectTransport, createGrpcTransport } from '@connectrpc/connect-node';
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import pg from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { HubService, TrackerState } from '../gen/visomega/v1/hub_pb.js';
+import { loadConfig } from '../src/config.ts';
+import { Heckler } from '../src/quips.ts';
+import { startServer } from '../src/server.ts';
+import { migrate, Store } from '../src/store.ts';
+
+const TOKEN = 'a-token-only-for-tests';
+const config = loadConfig();
+let container: StartedPostgreSqlContainer;
+let admin: pg.Pool;
+let pool: pg.Pool;
+let server: Awaited<ReturnType<typeof startServer>>;
+let hub: Client<typeof HubService>;
+let now: Date;
+
+const withToken =
+  (token: string): Interceptor =>
+  (next) =>
+  (request) => {
+    request.header.set('authorization', `Bearer ${token}`);
+    return next(request);
+  };
+const webClient = (token = TOKEN) =>
+  createClient(
+    HubService,
+    createConnectTransport({
+      httpVersion: '1.1',
+      baseUrl: `http://127.0.0.1:${server.port}`,
+      interceptors: [withToken(token)],
+    }),
+  );
+
+beforeAll(async () => {
+  container = await new PostgreSqlContainer('postgres:17-alpine').start();
+  admin = new pg.Pool({ connectionString: container.getConnectionUri() });
+});
+afterAll(async () => {
+  await admin?.end();
+  await container?.stop();
+});
+
+beforeEach(async () => {
+  // Entries cannot be deleted, so every test gets its own database.
+  const name = `t_${randomUUID().replaceAll('-', '')}`;
+  await admin.query(`create database ${name}`);
+  const url = new URL(container.getConnectionUri());
+  url.pathname = `/${name}`;
+  pool = new pg.Pool({ connectionString: url.href });
+  await migrate(pool);
+  await migrate(pool); // Every restart runs this again.
+  now = new Date('2026-12-20T18:00:00Z');
+  server = await startServer({
+    config,
+    store: new Store(pool),
+    heckler: new Heckler(config.quips),
+    timeZone: 'America/Chicago',
+    now: () => now,
+    token: TOKEN,
+    host: '127.0.0.1',
+    port: 0,
+    grpcPort: 0,
+  });
+  hub = webClient();
+  return async () => {
+    await server.close();
+    await pool.end();
+  };
+});
+
+const pushups = (value: number) => ({
+  id: randomUUID(),
+  trackerId: 'pushups',
+  metricId: 'reps',
+  value,
+  source: 'phone',
+});
+async function log(trackerId: string, metricId: string, value: number, at = now, source = 'phone') {
+  const occurredAt = timestampFromDate(at);
+  await hub.logEntry({
+    entry: { id: randomUUID(), trackerId, metricId, value, occurredAt, source },
+  });
+}
+const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
+async function today(client = hub) {
+  for await (const snapshot of client.watchToday({})) return snapshot;
+  throw new Error('the stream ended early');
+}
+const statusOf = async (id: string) => (await today()).statuses.find((s) => s.trackerId === id);
+const codeOf = (work: Promise<unknown>) =>
+  work.then(
+    () => 'ok',
+    (error) => Code[ConnectError.from(error).code],
+  );
+
+it('refuses a wrong token', async () => {
+  expect(await codeOf(webClient('wrong').listTrackers({}))).toBe('Unauthenticated');
+  expect(await codeOf(today(webClient('wrong')))).toBe('Unauthenticated');
+});
+
+it('answers standard gRPC as well as browsers', async () => {
+  const grpc = createClient(
+    HubService,
+    createGrpcTransport({
+      baseUrl: `http://127.0.0.1:${server.grpcPort}`,
+      interceptors: [withToken(TOKEN)],
+    }),
+  );
+  await hub.logEntry({ entry: pushups(20) });
+  expect((await grpc.listTrackers({})).trackers.map((t) => t.id)).toContain('italian');
+  expect((await today(grpc)).entries[0]?.value).toBe(20);
+});
+
+describe('logging', () => {
+  it('adds up the day, and records a retried entry once', async () => {
+    const entry = pushups(15);
+    await hub.logEntry({ entry: pushups(20) });
+    await hub.logEntry({ entry });
+    await hub.logEntry({ entry });
+    const status = await statusOf('pushups');
+    expect(status).toMatchObject({ state: TrackerState.DONE, values: { reps: 35 } });
+  });
+
+  it('corrects an entry, then undoes the correction', async () => {
+    const [wrong, right] = [pushups(200), pushups(20)];
+    await hub.logEntry({ entry: wrong });
+    await hub.logEntry({ entry: right, replaces: wrong.id });
+    await hub.logEntry({ entry: right, replaces: wrong.id });
+    expect((await statusOf('pushups'))?.values.reps).toBe(20);
+    const undo = { id: randomUUID(), entryId: right.id };
+    await hub.undoEntry(undo);
+    await hub.undoEntry(undo);
+    expect((await today()).entries).toEqual([]);
+    expect((await statusOf('pushups'))?.state).toBe(TrackerState.NOT_STARTED);
+  });
+
+  it('refuses to change an entry twice, or one that is not there', async () => {
+    const entry = pushups(20);
+    await hub.logEntry({ entry });
+    const undo = (entryId: string) => codeOf(hub.undoEntry({ id: randomUUID(), entryId }));
+    expect(await undo(entry.id)).toBe('ok');
+    expect(await undo(entry.id)).toBe('FailedPrecondition');
+    expect(await undo(randomUUID())).toBe('FailedPrecondition');
+    expect(await codeOf(hub.logEntry({ entry: pushups(5), replaces: entry.id }))).toBe(
+      'FailedPrecondition',
+    );
+  });
+
+  it('keeps the newest weight until there is another', async () => {
+    await log('weight', 'weight', 181.5, daysAgo(3));
+    await log('weight', 'weight', 183, daysAgo(5));
+    expect((await statusOf('weight'))?.values.weight).toBe(181.5);
+  });
+
+  it('counts a late evening toward that day', async () => {
+    now = new Date('2026-12-21T05:30:00Z'); // 11:30 pm on the 20th in Kansas.
+    await log('italian', 'minutes', 10);
+    expect((await today()).date).toBe('2026-12-20');
+    now = new Date('2026-12-21T06:30:00Z');
+    expect((await today()).date).toBe('2026-12-21');
+    expect(await statusOf('italian')).toMatchObject({ state: TrackerState.DUE, values: {} });
+  });
+
+  it.each([
+    ['an unknown tracker', { trackerId: 'naps' }],
+    ['an unknown metric', { metricId: 'miles' }],
+    ['a bad id', { id: '1' }],
+    ['zero', { value: 0 }],
+    ['not a number', { value: Number.NaN }],
+    ['no source', { source: '' }],
+    ['the future', { occurredAt: timestampFromDate(new Date('2026-12-22T18:00:00Z')) }],
+  ])('refuses %s', async (_name, change) => {
+    const work = hub.logEntry({ entry: { ...pushups(5), ...change } });
+    expect(await codeOf(work)).toBe('InvalidArgument');
+  });
+
+  it('cannot be rewritten, even with SQL', async () => {
+    await hub.logEntry({ entry: pushups(20) });
+    await expect(pool.query('update entries set value = 500')).rejects.toThrow(/append-only/);
+    await expect(pool.query('delete from entries')).rejects.toThrow(/append-only/);
+  });
+});
+
+it('pushes a change to an open screen', async () => {
+  const seen: (number | undefined)[] = [];
+  for await (const { statuses } of hub.watchToday({})) {
+    seen.push(statuses.find((s) => s.trackerId === 'pushups')?.values.reps);
+    if (seen.length === 2) break;
+    await hub.logEntry({ entry: pushups(20) });
+  }
+  expect(seen).toEqual([undefined, 20]);
+});
+
+it('mocks what is overdue, and stops once it is done', async () => {
+  await log('music', 'minutes', 30, daysAgo(10));
+  const roast = (await hub.getQuips({ count: 8 })).quips;
+  expect(roast.every((q) => q.trackerId === 'music')).toBe(true);
+  expect(roast.some((q) => q.text.startsWith('9 days off'))).toBe(true);
+  await log('music', 'minutes', 5);
+  expect((await hub.getQuips({ count: 1 })).quips[0]?.trackerId).toBe('');
+  expect(await codeOf(hub.getQuips({ count: 0 }))).toBe('InvalidArgument');
+});
+
+it('gives history by day, with each source kept apart', async () => {
+  await log('italian', 'words', 13000, daysAgo(2), 'duolingo');
+  await log('italian', 'words', 900, daysAgo(1), 'rosetta');
+  await log('pushups', 'reps', 10, daysAgo(1));
+  await log('pushups', 'reps', 15, daysAgo(1));
+  const range = { from: '2026-12-01', to: '2026-12-20' };
+  const words = await hub.getHistory({ trackerId: 'italian', metricId: 'words', ...range });
+  expect(words.points).toMatchObject([
+    { date: '2026-12-18', value: 13000, source: 'duolingo' },
+    { date: '2026-12-19', value: 900, source: 'rosetta' },
+  ]);
+  const reps = { trackerId: 'pushups', metricId: 'reps', ...range };
+  expect((await hub.getHistory(reps)).points).toMatchObject([{ date: '2026-12-19', value: 25 }]);
+  expect(await codeOf(hub.getHistory({ ...reps, from: '2026-02-30' }))).toBe('InvalidArgument');
+});
