@@ -1,0 +1,18 @@
+[versions]
+agp = "9.1.1"
+kotlin = "2.3.21"
+composeBom = "2026.02.01"
+activityCompose = "1.12.4"
+healthConnect = "1.1.0"
+junit = "4.13.2"
+
+[libraries]
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+compose-material3 = { module = "androidx.compose.material3:material3" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+health-connect = { module = "androidx.health.connect:connect-client", version.ref = "healthConnect" }
+junit = { module = "junit:junit", version.ref = "junit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
