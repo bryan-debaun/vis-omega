@@ -23,6 +23,9 @@ Needs Docker.
 1. Copy `.env.example` to `.env` and fill in the password and token.
 2. Run `docker compose up -d --build --wait`.
 
+For an always-on Mac, including sleep settings and backups, follow the
+[Mac mini runbook](docs/runbooks/mac-mini.md).
+
 Port 8080 serves browsers and other HTTP/1.1 clients, and 8081 serves standard gRPC. Both
 need the token. Connections are not encrypted, so keep the hub on a home network.
 
