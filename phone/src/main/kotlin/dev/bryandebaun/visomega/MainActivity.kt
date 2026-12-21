@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +79,8 @@ class MainActivity : ComponentActivity() {
 private fun App(model: AppModel = viewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
     var showSettings by remember { mutableStateOf(false) }
+    // Saved, because Android may close this app while the camera is open.
+    var showMeal by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
 
     LaunchedEffect(state.message) {
@@ -95,13 +98,15 @@ private fun App(model: AppModel = viewModel()) {
 
     if (showSettings || !state.configured) {
         SettingsScreen(state, model, onDone = { showSettings = false })
+    } else if (showMeal) {
+        MealScreen(state, model, onDone = { showMeal = false })
     } else {
-        TodayScreen(state, model, onSettings = { showSettings = true })
+        TodayScreen(state, model, onSettings = { showSettings = true }, onMeal = { showMeal = true })
     }
 }
 
 @Composable
-private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit) {
+private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit, onMeal: () -> Unit) {
     var logging by remember { mutableStateOf<Tracker?>(null) }
     val statuses = state.today?.statusesList.orEmpty().associateBy { it.trackerId }
 
@@ -130,7 +135,12 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit)
         for ((group, trackers) in state.trackers.groupBy { it.group }) {
             Text(group, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
             for (tracker in trackers) {
-                TrackerCard(tracker, statuses[tracker.id], onLog = { logging = tracker })
+                TrackerCard(
+                    tracker,
+                    statuses[tracker.id],
+                    onLog = { logging = tracker },
+                    onPhoto = onMeal.takeIf { tracker.id == Meals.TRACKER },
+                )
             }
         }
 
@@ -155,10 +165,16 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit)
 }
 
 @Composable
-private fun TrackerCard(tracker: Tracker, status: TrackerStatus?, onLog: () -> Unit) {
+private fun TrackerCard(
+    tracker: Tracker,
+    status: TrackerStatus?,
+    onLog: () -> Unit,
+    onPhoto: (() -> Unit)? = null,
+) {
     val (label, color) = when (status?.state) {
         TrackerState.TRACKER_STATE_DONE -> "Done" to Color(0xFF7BC67B)
-        TrackerState.TRACKER_STATE_RESTING -> "Resting" to Color(0xFF9E9E9E)
+        TrackerState.TRACKER_STATE_RESTING ->
+            (if (tracker.optional) "Nothing yet today" else "Resting") to Color(0xFF9E9E9E)
         TrackerState.TRACKER_STATE_DUE -> "Due today" to Color(0xFFE0B040)
         TrackerState.TRACKER_STATE_OVERDUE -> {
             val days = status.daysOff
@@ -179,6 +195,7 @@ private fun TrackerCard(tracker: Tracker, status: TrackerStatus?, onLog: () -> U
                     Text(values.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                 }
             }
+            onPhoto?.let { TextButton(onClick = it) { Text("Photo") } }
             TextButton(onClick = onLog) { Text("Log") }
         }
     }
@@ -320,5 +337,5 @@ private suspend fun export(reader: HealthReader, dir: File): String {
     return "Saved coverage.txt, workouts.csv and daily.csv."
 }
 
-private fun number(value: Double): String =
+internal fun number(value: Double): String =
     if (value % 1.0 == 0.0) value.toLong().toString() else "%.1f".format(value)

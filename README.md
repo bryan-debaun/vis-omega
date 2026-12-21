@@ -3,7 +3,7 @@
 A personal tracker for training and habits, with a TV screensaver that keeps score and
 heckles you when you skip. *Vis* is Latin for "strength", and short for "visualization".
 
-Early days: the phone and TV apps both talk to the hub. The look is a placeholder ([#6](https://github.com/bryan-debaun/vis-omega/issues/6)).
+Early days: the phone and TV apps both talk to the hub. The phone can also estimate calories from a photo.
 
 | Part | What it does |
 | --- | --- |
@@ -45,6 +45,8 @@ is wrong, the hub keeps the last good version and says what in its log
 (`docker compose logs --tail 20 hub`). At startup, a mistake stops the hub instead.
 
 - `everyDays` is how often it should happen: 1 is daily, 7 is weekly.
+- `optional: true` keeps a tracker for its numbers only: it is never due or overdue, and is left
+  out of the ratings.
 - `kind` is `sum` if entries add up over a day, or `latest` if the newest one is the value.
 - Insults can use `{days}`, `{tracker}` and any of the tracker's metric ids. Mark the ones
   that swear, so they can be left out.
@@ -54,7 +56,7 @@ is wrong, the hub keeps the last good version and says what in its log
 `GetCard` gives the screens a scorecard for the last 14 days, today included:
 
 - **Ratings, 0 to 99.** These show how much of the window kept each tracker's cadence, averaged
-  over its group. A daily tracker logged on 7 of 14 days scores 50; a weekly one logged twice
+  over its group. Trackers marked `optional` are left out. A daily tracker logged on 7 of 14 days scores 50; a weekly one logged twice
   scores 99. A tracker that has never been logged counts as 0. The overall rating averages the
   groups.
 - **Facts.** These compare your averages with published numbers for people your age and sex:
@@ -66,6 +68,22 @@ Age and sex come from the optional `HUB_BIRTH_MONTH` and `HUB_SEX` in `.env` (se
 [`.env.example`](.env.example)). They never go in the repo. Without them, only the step
 comparison is made. Restart the hub after changing them:
 `docker compose up -d hub`.
+
+## Calories from a photo
+
+On the phone, tap **Photo** on the Food card, then take or choose a picture of a meal or a
+nutrition label. The hub has Claude read it, and you correct the numbers before logging them.
+Labels are copied as printed. A plate is an estimate, shown with a range.
+
+This is off until `ANTHROPIC_API_KEY` is set in `.env`; run `docker compose up -d hub` after
+adding it. **It is the only thing that sends data outside your network:** the photo, without its
+location or other metadata, and your note go to Anthropic's API. The hub keeps only the numbers
+you log, plus what each read cost:
+
+```sh
+docker compose exec -T db psql -U hub -d hub -c "select date_trunc('month', read_at)::date as month,
+  model, count(*), sum(input_tokens) as input, sum(output_tokens) as output from meal_reads group by 1, 2"
+```
 
 ## Work on it
 

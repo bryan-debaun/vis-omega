@@ -11,8 +11,9 @@ import { createConnectTransport, createGrpcTransport } from '@connectrpc/connect
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { HubService, TrackerState } from '../gen/visomega/v1/hub_pb.js';
+import { HubService, MealKind, TrackerState } from '../gen/visomega/v1/hub_pb.js';
 import { type Config, type ConfigSource, loadConfig } from '../src/config.ts';
+import { MealError, type MealReader } from '../src/meal.ts';
 import { Heckler } from '../src/quips.ts';
 import { startServer } from '../src/server.ts';
 import { migrate, Store } from '../src/store.ts';
@@ -38,6 +39,8 @@ let pool: pg.Pool;
 let server: Awaited<ReturnType<typeof startServer>>;
 let hub: Client<typeof HubService>;
 let now: Date;
+// Stands in for Anthropic's API, so no test sends a photo or spends money.
+let meals: MealReader | undefined;
 
 const withToken =
   (token: string): Interceptor =>
@@ -77,6 +80,7 @@ beforeEach(async () => {
   now = new Date('2026-12-20T18:00:00Z');
   live = config;
   listeners.clear();
+  meals = undefined;
   server = await startServer({
     config: source,
     store: new Store(pool),
@@ -85,6 +89,9 @@ beforeEach(async () => {
     now: () => now,
     // A made-up person, so the comparisons have someone to compare.
     profile: { birthMonth: '1993-03', sex: 'male', country: 'US' },
+    get meals() {
+      return meals;
+    },
     token: TOKEN,
     host: '127.0.0.1',
     port: 0,
@@ -286,4 +293,60 @@ it('scores the last two weeks and compares with people like you', async () => {
     ['resting_hr', 'Top 15%', 'Your 57 bpm resting is lower than about 85% of them.'],
     ['steps', '+5%', '5,000 steps a day against 4,774.'],
   ]);
+});
+
+describe('reading a meal', () => {
+  const photo = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  const meal = {
+    kind: 'label' as const,
+    name: 'Granola bar',
+    calories: 190,
+    caloriesLow: 190,
+    caloriesHigh: 190,
+    proteinG: 4,
+    servings: 2,
+    basis: 'As printed.',
+  };
+  const usage = { model: 'test-model', inputTokens: 2000, outputTokens: 300 };
+
+  it('returns the reading, keeps its cost, and logs no entry', async () => {
+    let asked = '';
+    meals = {
+      read: async (_photo, note) => {
+        asked = note;
+        return { meal, usage };
+      },
+    };
+    const read = await hub.readMeal({ photo, note: ' had two ' });
+    expect(read).toMatchObject({ ...meal, kind: MealKind.LABEL });
+    expect(asked).toBe('had two');
+    const { rows } = await pool.query('select model, input_tokens, output_tokens from meal_reads');
+    expect(rows).toEqual([{ model: 'test-model', input_tokens: 2000, output_tokens: 300 }]);
+    expect((await today()).entries).toEqual([]);
+  });
+
+  it('says so when there is no API key', async () => {
+    expect(await codeOf(hub.readMeal({ photo }))).toBe('FailedPrecondition');
+  });
+
+  it('refuses what is not a JPEG, or too much of it, before sending anything', async () => {
+    let calls = 0;
+    meals = {
+      read: async () => {
+        calls++;
+        return { meal, usage };
+      },
+    };
+    const huge = new Uint8Array(5 * 1024 * 1024 + 1);
+    huge.set(photo);
+    expect(await codeOf(hub.readMeal({ photo: new Uint8Array([1, 2]) }))).toBe('InvalidArgument');
+    expect(await codeOf(hub.readMeal({ photo: huge }))).toBe('InvalidArgument');
+    expect(await codeOf(hub.readMeal({ photo, note: 'x'.repeat(501) }))).toBe('InvalidArgument');
+    expect(calls).toBe(0);
+  });
+
+  it('passes on why a photo could not be read', async () => {
+    meals = { read: () => Promise.reject(new MealError('Too blurry.')) };
+    await expect(hub.readMeal({ photo })).rejects.toThrow('Too blurry.');
+  });
 });

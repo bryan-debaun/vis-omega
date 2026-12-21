@@ -1,20 +1,26 @@
 package dev.bryandebaun.visomega
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.connectrpc.Code
 import com.connectrpc.ConnectException
 import dev.bryandebaun.visomega.v1.GetCardResponse
+import dev.bryandebaun.visomega.v1.ReadMealResponse
 import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
+import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class UiState(
     val configured: Boolean,
@@ -28,6 +34,18 @@ data class UiState(
     val syncing: Boolean = false,
     val syncReport: String = "",
     val message: String? = null,
+    val meal: MealState = MealState(),
+)
+
+/** The photo being turned into calories. */
+data class MealState(
+    val photo: MealPhoto? = null,
+    val reading: Boolean = false,
+    val result: ReadMealResponse? = null,
+    /** Names this reading, so logging it twice by accident counts once. */
+    val id: String = "",
+    val saving: Boolean = false,
+    val problem: String? = null,
 )
 
 /** Keeps a live connection to the hub while the app is open, and does what the buttons ask. */
@@ -38,6 +56,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     )
     val state: StateFlow<UiState> = _state
     private var watching: Job? = null
+    private var mealJob: Job? = null
 
     init {
         if (settings.configured) watch()
@@ -127,11 +146,68 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun loadPhoto(uri: Uri) = mealWork(MealState()) {
+        val photo = withContext(Dispatchers.IO) {
+            try {
+                Meals.load(getApplication(), uri)
+            } finally {
+                Meals.cameraFile(getApplication()).delete()
+            }
+        }
+        _state.update { it.copy(meal = MealState(photo)) }
+    }
+
+    fun readMeal(note: String) {
+        val photo = _state.value.meal.photo ?: return
+        mealWork(MealState(photo, reading = true)) {
+            val result = settings.hub().readMeal(photo.jpeg, note)
+            _state.update { it.copy(meal = MealState(photo, result = result, id = UUID.randomUUID().toString())) }
+        }
+    }
+
+    fun saveMeal(calories: Double, protein: Double?, onSaved: () -> Unit) {
+        val meal = _state.value.meal
+        if (meal.saving) return
+        mealWork(meal.copy(saving = true, problem = null)) {
+            val hub = settings.hub()
+            val now = Instant.now()
+            for ((metric, value) in listOf("calories" to calories, "protein" to protein)) {
+                if (value == null) continue
+                hub.log(Draft(Entries.id("meal", meal.id, metric), Meals.TRACKER, metric, value, now, "phone"))
+            }
+            say("Logged.")
+            onSaved()
+        }
+    }
+
+    fun clearMeal() {
+        mealJob?.cancel()
+        _state.update { it.copy(meal = MealState()) }
+    }
+
+    /** Shows [during] while [work] runs. If it fails, says why and keeps the photo and any result. */
+    private fun mealWork(during: MealState, work: suspend () -> Unit) {
+        mealJob?.cancel()
+        _state.update { it.copy(meal = during) }
+        mealJob = viewModelScope.launch {
+            try {
+                work()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(meal = during.copy(reading = false, saving = false, problem = describe(e))) }
+            }
+        }
+    }
+
+    fun say(text: String) = _state.update { it.copy(message = text) }
+
     fun clearMessage() = _state.update { it.copy(message = null) }
 
     private fun describe(e: Exception): String = when {
         e is ConnectException && e.code == Code.UNAUTHENTICATED -> "The hub refused the token."
-        e is ConnectException && e.code == Code.UNAVAILABLE ->
+        (e is ConnectException && e.code == Code.UNAVAILABLE) ||
+            generateSequence<Throwable>(e) { it.cause }.any { it is java.net.ConnectException } ->
             "Can't reach the hub at ${settings.address}. Is the phone on the home Wi-Fi?"
         e is ConnectException -> e.message ?: e.code.codeName
         else -> e.message ?: e.javaClass.simpleName

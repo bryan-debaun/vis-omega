@@ -9,6 +9,8 @@ export type Tracker = {
   everyDays: number;
   /** Which set of lines to use when it is overdue. Without one, it is never mocked. */
   quips?: string;
+  /** Kept for its numbers only: never due or overdue, and left out of the ratings. */
+  optional?: boolean;
   metrics: Metric[];
 };
 export type QuipTemplate = { text: string; swears?: boolean };
@@ -36,6 +38,9 @@ function problems({ trackers, quips }: Config): string[] {
     if (new Set(metricIds).size !== metricIds.length) found.push(`${t.id}: repeats a metric`);
     if (t.metrics.some((m) => m.kind !== 'sum' && m.kind !== 'latest')) {
       found.push(`${t.id}: a metric's kind must be sum or latest`);
+    }
+    if (t.optional !== undefined && typeof t.optional !== 'boolean') {
+      found.push(`${t.id}: optional must be true or false`);
     }
     if (t.quips === undefined) continue;
     const set = quips[t.quips];

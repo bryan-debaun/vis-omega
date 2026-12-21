@@ -34,6 +34,17 @@
     "metrics": [{ "id": "volume", "unit": "oz", "kind": "sum" }]
   },
   {
+    "id": "food",
+    "name": "Food",
+    "group": "Body and fuel",
+    "everyDays": 1,
+    "optional": true,
+    "metrics": [
+      { "id": "calories", "unit": "kcal", "kind": "sum" },
+      { "id": "protein", "unit": "g", "kind": "sum" }
+    ]
+  },
+  {
     "id": "italian",
     "name": "Italian",
     "group": "Mind",

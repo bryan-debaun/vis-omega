@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { facts, type Readings, ratings } from '../src/card.ts';
 import { CONFIG_DIR, checkConfig, loadConfig, type Tracker, watchConfig } from '../src/config.ts';
+import { tidy } from '../src/meal.ts';
 import { OVERNIGHT_HRV, percentileOf } from '../src/norms.ts';
 import { ageOn, type Profile, readProfile } from '../src/profile.ts';
 import { Heckler } from '../src/quips.ts';
@@ -32,6 +33,12 @@ describe('judge', () => {
   ])('%s', (_name, everyDays, last, state, daysOff) => {
     const t = { ...tracker('pushups'), everyDays };
     expect(judge(t, '2026-12-20', last)).toEqual({ state, daysOff });
+  });
+
+  it('never nags about an optional tracker', () => {
+    const t = { ...tracker('pushups'), optional: true };
+    expect(judge(t, '2026-12-20', '2026-12-01')).toEqual({ state: 'resting', daysOff: 0 });
+    expect(judge(t, '2026-12-20', '2026-12-20').state).toBe('done');
   });
 
   it('does not nag about something never started', () => {
@@ -169,10 +176,51 @@ describe('ratings', () => {
     expect(of('Mind')).toBe(0);
   });
 
+  it('leaves optional trackers out', () => {
+    const extra: Tracker = {
+      id: 'extra',
+      name: 'Extra',
+      group: 'Strength',
+      everyDays: 1,
+      optional: true,
+      metrics: [{ id: 'n', unit: 'n', kind: 'sum' }],
+    };
+    const logged = ids(['pushups', 14]);
+    expect(ratings([...config.trackers, extra], logged)).toEqual(ratings(config.trackers, logged));
+  });
+
   it('gives each group the same weight in the overall', () => {
     const all = ids(...config.trackers.map((t): [string, number] => [t.id, 14]));
     expect(ratings(config.trackers, all).overall).toBe(99);
     expect(ratings(config.trackers, ids(['pushups', 14])).overall).toBe(20); // 1 of 5 groups
+  });
+});
+
+describe('tidy', () => {
+  const meal = {
+    kind: 'plate' as const,
+    name: 'Soup',
+    calories: 412.6,
+    caloriesLow: 300,
+    caloriesHigh: 550,
+    proteinG: 18.4,
+    servings: 1,
+    basis: 'One bowl.',
+  };
+
+  it('rounds, and keeps the estimate inside its range', () => {
+    expect(tidy(meal)).toMatchObject({ calories: 413, proteinG: 18 });
+    expect(tidy({ ...meal, caloriesLow: 500, caloriesHigh: 200 })).toMatchObject({
+      caloriesLow: 413,
+      caloriesHigh: 413,
+    });
+  });
+
+  it('replaces numbers that make no sense', () => {
+    expect(tidy({ ...meal, proteinG: -4, servings: 0 })).toMatchObject({
+      proteinG: 0,
+      servings: 1,
+    });
   });
 });
 

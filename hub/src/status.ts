@@ -28,6 +28,7 @@ export function judge(
   if (lastDate === undefined) return { state: 'not_started', daysOff: 0 };
   const since = daysBetween(lastDate, today);
   if (since <= 0) return { state: 'done', daysOff: 0 };
+  if (tracker.optional) return { state: 'resting', daysOff: 0 };
   // Today is not a day off until it is over.
   const daysOff = since - 1;
   if (since < tracker.everyDays) return { state: 'resting', daysOff };

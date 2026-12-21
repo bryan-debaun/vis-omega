@@ -19,6 +19,8 @@ service HubService {
   rpc GetQuips(GetQuipsRequest) returns (GetQuipsResponse);
   // The screen's scorecard: how steady each group has been lately, and how you compare.
   rpc GetCard(GetCardRequest) returns (GetCardResponse);
+  // Estimates the calories in a photo. Sends it to Anthropic's API; logs nothing. Can take a minute.
+  rpc ReadMeal(ReadMealRequest) returns (ReadMealResponse);
 }
 
 message Tracker {
@@ -29,6 +31,8 @@ message Tracker {
   repeated Metric metrics = 4;
   // How often it should happen: 1 is daily, 7 is weekly.
   int32 every_days = 5;
+  // Kept for its numbers only: never due or overdue, and left out of the ratings.
+  bool optional = 6;
 }
 
 message Metric {
@@ -178,4 +182,34 @@ message GetCardResponse {
   repeated Fact facts = 4;
   // How many days, today included, the ratings and averages look back.
   int32 window_days = 5;
+}
+
+enum MealKind {
+  MEAL_KIND_UNSPECIFIED = 0;
+  // A nutrition label. The numbers are as printed, for one serving.
+  MEAL_KIND_LABEL = 1;
+  // Food or drink. The numbers are an estimate of everything eaten.
+  MEAL_KIND_PLATE = 2;
+  // No food or readable label. The numbers are 0, and basis says what is missing.
+  MEAL_KIND_NONE = 3;
+}
+
+message ReadMealRequest {
+  // A JPEG, 5 MB at most. Remove its location and other metadata before sending.
+  bytes photo = 1;
+  // Anything the photo can't show, such as "ate half". 500 characters at most.
+  string note = 2;
+}
+
+message ReadMealResponse {
+  MealKind kind = 1;
+  string name = 2;
+  int32 calories = 3;
+  int32 calories_low = 4;
+  int32 calories_high = 5;
+  int32 protein_g = 6;
+  // For a label: how many servings the note says were eaten, or 1.
+  double servings = 7;
+  // The portions and ingredients assumed.
+  string basis = 8;
 }
