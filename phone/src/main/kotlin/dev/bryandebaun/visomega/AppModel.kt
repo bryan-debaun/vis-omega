@@ -6,10 +6,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.connectrpc.Code
 import com.connectrpc.ConnectException
+import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.ReadMealResponse
 import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
+import dev.bryandebaun.visomega.v1.food
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -36,6 +38,10 @@ data class UiState(
     val syncReport: String = "",
     val message: String? = null,
     val meal: MealState = MealState(),
+    /** Foods to log again. Null until they are loaded. */
+    val foods: List<Food>? = null,
+    val foodsProblem: String? = null,
+    val foodSaving: Boolean = false,
 )
 
 /** The photo being turned into calories. */
@@ -183,18 +189,95 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun saveMeal(calories: Double, protein: Double?, onSaved: () -> Unit) {
+    fun saveMeal(name: String, calories: Double, protein: Double?, onSaved: () -> Unit) {
         val meal = _state.value.meal
         if (meal.saving) return
         mealWork(meal.copy(saving = true, problem = null)) {
-            val hub = settings.hub()
-            val now = Instant.now()
-            for ((metric, value) in listOf("calories" to calories, "protein" to protein)) {
-                if (value == null) continue
-                hub.log(Draft(Entries.id("meal", meal.id, metric), Meals.TRACKER, metric, value, now, "phone"))
-            }
+            logNew(meal.id, name, calories, protein)
             say("Logged.")
             onSaved()
+        }
+    }
+
+    /** Remembers a new food and logs one of it. The same [id] again changes nothing. */
+    private suspend fun logNew(id: String, name: String, calories: Double, protein: Double?) {
+        val saved = settings.hub().saveFood(
+            food {
+                this.id = Entries.id("food", id)
+                this.name = name
+                this.calories = calories
+                proteinG = protein ?: 0.0
+            },
+        )
+        eat(id, saved, 1.0)
+    }
+
+    private suspend fun eat(id: String, food: Food, servings: Double) {
+        val hub = settings.hub()
+        val now = Instant.now()
+        for ((metric, value) in Foods.amounts(food, servings)) {
+            hub.log(
+                Draft(
+                    Entries.id("meal", id, metric), Meals.TRACKER, metric, value, now, "phone",
+                    foodId = food.id, servings = servings,
+                ),
+            )
+        }
+    }
+
+    fun loadFoods() {
+        _state.update { it.copy(foodsProblem = null) }
+        viewModelScope.launch {
+            try {
+                val foods = settings.hub().foods()
+                _state.update { it.copy(foods = foods) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(foodsProblem = describe(e)) }
+            }
+        }
+    }
+
+    /** Logs [servings] of a food from the list. The same [id] again counts once. */
+    fun logFood(id: String, food: Food, servings: Double, onSaved: () -> Unit) = foodWork {
+        eat(id, food, servings)
+        say("Logged.")
+        onSaved()
+    }
+
+    /** Logs a food typed in by hand, and remembers it. */
+    fun logNamedFood(id: String, name: String, calories: Double, protein: Double?, onSaved: () -> Unit) = foodWork {
+        logNew(id, name, calories, protein)
+        say("Logged.")
+        onSaved()
+    }
+
+    fun saveFood(food: Food, onSaved: () -> Unit) = foodWork {
+        settings.hub().saveFood(food)
+        onSaved()
+        loadFoods()
+    }
+
+    fun removeFood(food: Food, onRemoved: () -> Unit) = foodWork {
+        settings.hub().removeFood(food.id)
+        onRemoved()
+        loadFoods()
+    }
+
+    private fun foodWork(work: suspend () -> Unit) {
+        if (_state.value.foodSaving) return
+        _state.update { it.copy(foodSaving = true) }
+        viewModelScope.launch {
+            try {
+                work()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say(describe(e))
+            } finally {
+                _state.update { it.copy(foodSaving = false) }
+            }
         }
     }
 

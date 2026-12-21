@@ -56,6 +56,7 @@ import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.TrackerState
 import dev.bryandebaun.visomega.v1.TrackerStatus
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -85,6 +86,7 @@ private fun App(model: AppModel = viewModel()) {
     var showSettings by remember { mutableStateOf(false) }
     // Saved, because Android may close this app while the camera is open.
     var showMeal by rememberSaveable { mutableStateOf(false) }
+    var showFoods by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
 
     LaunchedEffect(state.message) {
@@ -104,13 +106,27 @@ private fun App(model: AppModel = viewModel()) {
         SettingsScreen(state, model, onDone = { showSettings = false })
     } else if (showMeal) {
         MealScreen(state, model, onDone = { showMeal = false })
+    } else if (showFoods) {
+        FoodsScreen(state, model, onDone = { showFoods = false })
     } else {
-        TodayScreen(state, model, onSettings = { showSettings = true }, onMeal = { showMeal = true })
+        TodayScreen(
+            state,
+            model,
+            onSettings = { showSettings = true },
+            onMeal = { showMeal = true },
+            onAgain = { showFoods = true },
+        )
     }
 }
 
 @Composable
-private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit, onMeal: () -> Unit) {
+private fun TodayScreen(
+    state: UiState,
+    model: AppModel,
+    onSettings: () -> Unit,
+    onMeal: () -> Unit,
+    onAgain: () -> Unit,
+) {
     var logging by remember { mutableStateOf<Tracker?>(null) }
     val statuses = state.today?.statusesList.orEmpty().associateBy { it.trackerId }
     val text = TrackerText(state.miles)
@@ -151,9 +167,13 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit,
                     tracker,
                     statuses[tracker.id],
                     text,
-                    state.today?.entriesList.orEmpty().let { text.activities(tracker, it) + text.sets(tracker, it) },
+                    state.today?.entriesList.orEmpty().let {
+                        text.activities(tracker, it) + text.sets(tracker, it) +
+                            if (tracker.id == Meals.TRACKER) Foods.eaten(it) else emptyList()
+                    },
                     onLog = { logging = tracker },
                     onPhoto = onMeal.takeIf { tracker.id == Meals.TRACKER },
+                    onAgain = onAgain.takeIf { tracker.id == Meals.TRACKER },
                 )
             }
         }
@@ -180,9 +200,16 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit,
     }
 
     logging?.let { tracker ->
-        LogDialog(tracker, text, onDismiss = { logging = null }, onLog = { amounts, activity ->
-            model.log(tracker.id, amounts, activity)
-            logging = null
+        // Names this entry, so tapping Log again after a failure counts a named food once.
+        val id = remember(tracker) { UUID.randomUUID().toString() }
+        LogDialog(tracker, text, onDismiss = { logging = null }, onLog = { amounts, activity, name ->
+            val calories = amounts.toMap()["calories"]
+            if (name.isNotEmpty() && calories != null) {
+                model.logNamedFood(id, name, calories, amounts.toMap()["protein"]) { logging = null }
+            } else {
+                model.log(tracker.id, amounts, activity)
+                logging = null
+            }
         })
     }
 }
@@ -195,6 +222,7 @@ private fun TrackerCard(
     details: List<String>,
     onLog: () -> Unit,
     onPhoto: (() -> Unit)? = null,
+    onAgain: (() -> Unit)? = null,
 ) {
     val (label, color) = when (status?.state) {
         TrackerState.TRACKER_STATE_DONE -> "Done" to Color(0xFF7BC67B)
@@ -221,6 +249,7 @@ private fun TrackerCard(
                 }
                 for (line in details) Text(line, style = MaterialTheme.typography.bodySmall)
             }
+            onAgain?.let { TextButton(onClick = it) { Text("Again") } }
             onPhoto?.let { TextButton(onClick = it) { Text("Photo") } }
             TextButton(onClick = onLog) { Text("Log") }
         }
@@ -233,9 +262,10 @@ private fun LogDialog(
     tracker: Tracker,
     text: TrackerText,
     onDismiss: () -> Unit,
-    onLog: (amounts: List<Pair<String, Double>>, activity: String) -> Unit,
+    onLog: (amounts: List<Pair<String, Double>>, activity: String, name: String) -> Unit,
 ) {
     var activity by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
     val typed = remember { mutableStateMapOf<String, String>() }
     val sets = remember { mutableStateMapOf<String, String>() }
     // Null while something typed can't be logged.
@@ -263,6 +293,7 @@ private fun LogDialog(
                         )
                     }
                 }
+                if (tracker.id == Meals.TRACKER) NameField("Name, to log it again later", name) { name = it }
                 for (metric in tracker.metricsList) {
                     if (metric.sets) {
                         SetsRow(
@@ -293,8 +324,9 @@ private fun LogDialog(
             }
         },
         confirmButton = {
-            val ready = !amounts.isNullOrEmpty() && (activity.isNotEmpty() || tracker.activitiesCount == 0)
-            TextButton(enabled = ready, onClick = { onLog(amounts.orEmpty(), activity) }) { Text("Log") }
+            val ready = !amounts.isNullOrEmpty() && (activity.isNotEmpty() || tracker.activitiesCount == 0) &&
+                (name.isBlank() || amounts.any { it.first == "calories" })
+            TextButton(enabled = ready, onClick = { onLog(amounts.orEmpty(), activity, name.trim()) }) { Text("Log") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
