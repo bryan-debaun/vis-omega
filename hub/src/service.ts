@@ -11,7 +11,7 @@ import {
 } from '../gen/visomega/v1/hub_pb.js';
 import { facts, MEASURES, ratings, WINDOW_DAYS } from './card.ts';
 import { ACTIVITY, type ConfigSource } from './config.ts';
-import { type Daily, fillDays, fillToday } from './daily.ts';
+import { type Daily, fillDays, fillToday, type Targets } from './daily.ts';
 import { type Meal, MealError, type MealReader } from './meal.ts';
 import type { Profile } from './profile.ts';
 import type { Heckler } from './quips.ts';
@@ -29,6 +29,8 @@ export type Deps = {
   profile?: Profile;
   /** Amounts counted every day without logging them. */
   daily?: Daily;
+  /** What a day should add up to. Each one is scored next to its tracker. */
+  targets?: Targets;
   /** Reads photos of food. Without an API key there is none, and ReadMeal says so. */
   meals?: MealReader;
 };
@@ -164,6 +166,7 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
             metrics: metrics.map((m) => ({
               id: m.id,
               unit: m.unit,
+              target: deps.targets?.get(id)?.[m.id] ?? 0,
               kind: m.kind === 'sum' ? MetricKind.SUM : MetricKind.LATEST,
             })),
           }),
@@ -240,8 +243,15 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
           ?.metrics.find((m) => m.id === metricId);
         return metric ? await store.daily(trackerId, metric, from, to) : [];
       };
-      const [logged, restingHr, hrv, steps, sleepMinutes] = await Promise.all([
+      const reached = [...(deps.targets ?? [])].flatMap(([trackerId, amounts]) =>
+        Object.entries(amounts).map(async ([metricId, amount]) => ({
+          trackerId,
+          days: (await series({ trackerId, metricId })).filter((d) => d.value >= amount).length,
+        })),
+      );
+      const [logged, targetDays, restingHr, hrv, steps, sleepMinutes] = await Promise.all([
         store.daysLogged(from, to),
+        Promise.all(reached),
         series(MEASURES.restingHr),
         series(MEASURES.hrv),
         series(MEASURES.steps),
@@ -255,7 +265,7 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
         sleepMinutes: values(sleepMinutes),
       };
       return {
-        ...ratings(trackers(), fillDays(logged, daily(), WINDOW_DAYS)),
+        ...ratings(trackers(), fillDays(logged, daily(), WINDOW_DAYS), targetDays),
         restingBpm: restingHr.at(-1)?.value ?? 0,
         facts: facts(readings, profile, to),
         windowDays: WINDOW_DAYS,

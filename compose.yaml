@@ -38,6 +38,8 @@ services:
       HUB_COUNTRY: ${HUB_COUNTRY:-US}
       # Amounts counted every day without logging them. Optional; see .env.example.
       HUB_DAILY: ${HUB_DAILY:-}
+      # What a day should add up to. Optional; see .env.example.
+      HUB_TARGETS: ${HUB_TARGETS:-}
       # For reading photos of food. Optional; see .env.example.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:

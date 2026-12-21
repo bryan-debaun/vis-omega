@@ -26,6 +26,12 @@ class TrackerText(private val miles: Boolean) {
         return "${number(Math.round(shown * 10) / 10.0)} ${unit(metric)}"
     }
 
+    /** Today's amount on a card, such as "62 of 100 g" when the hub has a target for the day. */
+    fun today(metric: Metric, stored: Double?): String? = when {
+        metric.target > 0 -> amount(metric, stored ?: 0.0).replaceFirst(" ", " of ${amount(metric, metric.target).substringBefore(' ')} ")
+        else -> stored?.let { amount(metric, it) }
+    }
+
     /** What to send the hub for a number typed under [label]. */
     fun stored(metric: Metric, typed: Double): Double = if (inMiles(metric)) typed * KM_PER_MILE else typed
 

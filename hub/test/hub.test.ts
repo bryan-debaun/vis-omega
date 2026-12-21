@@ -13,7 +13,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { HubService, MealKind, TrackerState } from '../gen/visomega/v1/hub_pb.js';
 import { type Config, type ConfigSource, loadConfig } from '../src/config.ts';
-import type { Daily } from '../src/daily.ts';
+import type { Daily, Targets } from '../src/daily.ts';
 import { MealError, type MealReader } from '../src/meal.ts';
 import { Heckler } from '../src/quips.ts';
 import { startServer } from '../src/server.ts';
@@ -43,6 +43,7 @@ let now: Date;
 // Stands in for Anthropic's API, so no test sends a photo or spends money.
 let meals: MealReader | undefined;
 let daily: Daily | undefined;
+let targets: Targets | undefined;
 
 const withToken =
   (token: string): Interceptor =>
@@ -84,6 +85,7 @@ beforeEach(async () => {
   listeners.clear();
   meals = undefined;
   daily = undefined;
+  targets = undefined;
   server = await startServer({
     config: source,
     store: new Store(pool),
@@ -92,6 +94,9 @@ beforeEach(async () => {
     now: () => now,
     // A made-up person, so the comparisons have someone to compare.
     profile: { birthMonth: '1993-03', sex: 'male', country: 'US' },
+    get targets() {
+      return targets;
+    },
     get daily() {
       return daily;
     },
@@ -302,20 +307,34 @@ it('gives history by day, with each source kept apart', async () => {
 });
 
 it('counts a daily amount without logging it, until something is logged', async () => {
-  const fuel = async () =>
-    (await hub.getCard({})).groups.find((g) => g.group === 'Body and fuel')?.rating;
-  expect(await fuel()).toBe(0);
+  const mind = async () => (await hub.getCard({})).groups.find((g) => g.group === 'Mind')?.rating;
+  expect(await mind()).toBe(0);
 
-  daily = new Map([['water', { volume: 100 }]]);
-  expect(await statusOf('water')).toMatchObject({
+  daily = new Map([['music', { minutes: 30 }]]);
+  expect(await statusOf('music')).toMatchObject({
     state: TrackerState.DONE,
-    values: { volume: 100 },
+    values: { minutes: 30 },
   });
-  expect(await fuel()).toBe(50); // water in full; no weigh-ins
+  expect(await mind()).toBe(50); // music in full; no Italian
   expect((await today()).entries).toEqual([]);
 
-  await log('water', 'volume', 40);
-  expect((await statusOf('water'))?.values).toEqual({ volume: 40 });
+  await log('music', 'minutes', 40);
+  expect((await statusOf('music'))?.values).toEqual({ minutes: 40 });
+});
+
+it('scores the days that add up to a target', async () => {
+  targets = new Map([['food', { protein: 100 }]]);
+  await log('food', 'protein', 60);
+  await log('food', 'protein', 40); // 100 with the last one
+  await log('food', 'protein', 99, daysAgo(1)); // just short
+  const { groups } = await hub.getCard({});
+  // No weigh-in, food on 2 of 14 days, the target on 1: (0 + 2/14 + 1/14) / 3
+  expect(groups.find((g) => g.group === 'Body and fuel')?.rating).toBe(7);
+  const food = (await hub.listTrackers({})).trackers.find((t) => t.id === 'food');
+  expect(food?.metrics.map((m) => [m.id, m.target])).toEqual([
+    ['calories', 0],
+    ['protein', 100],
+  ]);
 });
 
 it('scores the last two weeks and compares with people like you', async () => {

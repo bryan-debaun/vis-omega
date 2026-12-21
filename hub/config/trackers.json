@@ -46,6 +46,7 @@
     "name": "Water",
     "group": "Body and fuel",
     "everyDays": 1,
+    "optional": true,
     "metrics": [{ "id": "volume", "unit": "oz", "kind": "sum" }]
   },
   {
@@ -54,6 +55,7 @@
     "group": "Body and fuel",
     "everyDays": 1,
     "optional": true,
+    "rated": true,
     "metrics": [
       { "id": "calories", "unit": "kcal", "kind": "sum" },
       { "id": "protein", "unit": "g", "kind": "sum" }
