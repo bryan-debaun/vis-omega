@@ -33,6 +33,11 @@ class Settings(context: Context) {
         get() = prefs.getString("lastSyncReport", null).orEmpty()
         set(value) = prefs.edit().putString("lastSyncReport", value).apply()
 
+    /** How the last 9 PM sync went, including when it failed. */
+    var nightlyReport: String
+        get() = prefs.getString("nightlyReport", null).orEmpty()
+        set(value) = prefs.edit().putString("nightlyReport", value).apply()
+
     val configured: Boolean get() = token.isNotEmpty()
 
     fun hub(): Hub = Hub(address, token)

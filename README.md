@@ -9,7 +9,7 @@ Early days: the phone and TV apps both talk to the hub. The phone can also estim
 | --- | --- |
 | [`hub/`](hub) | The server (TypeScript, ConnectRPC, Postgres). Keeps every tracker and entry, streams today's status, and picks the insults. |
 | [`proto/`](proto/visomega/v1/hub.proto) | The contract between the hub and every device. |
-| [`phone/`](phone) | Android app (Kotlin, Compose). Shows today's status live from the hub, logs anything by hand, and sends workouts, sleep, weight, steps, resting heart rate and HRV from Health Connect to the hub: about every 15 minutes on Wi-Fi while the phone is in use, when the app opens, and between 9 and 10 PM even if the phone is asleep. |
+| [`phone/`](phone) | Android app (Kotlin, Compose). Shows today's status live from the hub, logs anything by hand, and sends workouts, sleep, weight, steps, resting heart rate and HRV from Health Connect to the hub: about every 15 minutes on Wi-Fi while the phone is in use, when the app opens, and between 9 and 10 PM even if the phone is asleep, once you tap **Allow syncing while asleep** in the app. |
 | [`tv/`](tv) | Android TV screensaver (Kotlin). The Ω card: an Ω that beats at your resting heart rate, wedges and sports-card ratings for each group, how you compare with people like you, and the hub's insults. Live while it's on screen; the last card it got if the hub is off. Warning: the insults swear. |
 | [`client/`](client) | The hub client both apps share, generated from `proto/`. |
 | [`docs/ideas.md`](docs/ideas.md) | Where this is going. |
