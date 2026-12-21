@@ -193,6 +193,8 @@ private fun TodayScreen(
             }
         }
 
+        Comparisons(card?.factsList.orEmpty())
+
         Text(
             state.syncReport.ifEmpty { "Health Connect has not been synced yet." },
             style = MaterialTheme.typography.bodySmall,

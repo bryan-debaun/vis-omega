@@ -8,7 +8,7 @@ import { CONFIG_DIR, checkConfig, loadConfig, type Tracker, watchConfig } from '
 import { readAmounts } from '../src/daily.ts';
 import { tidy } from '../src/meal.ts';
 import { OVERNIGHT_HRV, percentileOf } from '../src/norms.ts';
-import { ageOn, type Profile, readProfile } from '../src/profile.ts';
+import { ageOn, type Profile, readBodySizeOnTv, readProfile } from '../src/profile.ts';
 import { Heckler } from '../src/quips.ts';
 import { judge, localDate, type Status } from '../src/status.ts';
 
@@ -285,6 +285,7 @@ describe('facts', () => {
     hrv: [],
     steps: [],
     sleepMinutes: [],
+    weightLb: [],
     ...some,
   });
   const only = (some: Partial<Readings>, profile: Profile | undefined = me) => {
@@ -328,6 +329,38 @@ describe('facts', () => {
     });
   });
 
+  it('says where a body size falls, without calling it good or bad', () => {
+    const tall: Profile = { ...me, heightIn: 70 };
+    // 180 lb at 70 in is a BMI of 25.8, between the 25th (24.9) and 50th (27.8) percentiles.
+    expect(only({ weightLb: [230, 180] }, tall)).toEqual({
+      trackerId: 'weight',
+      versus: 'US men 30–39',
+      headline: '33rd percentile',
+      text: "Your BMI of 25.8 is higher than about 33% of them. BMI can't tell muscle from fat.",
+      source: 'NHANES 2021–2023 body measurements, NCHS series 3 no. 50',
+    });
+    expect(only({ weightLb: [130] }, tall)).toMatchObject({
+      headline: 'Under the 5th',
+      text: expect.stringContaining('lower than at least 95% of them'),
+    });
+    expect(only({ weightLb: [320] }, tall)).toMatchObject({
+      headline: 'Over the 95th',
+      text: expect.stringContaining('higher than at least 95% of them'),
+    });
+  });
+
+  it('skips body size without a height, a weight, or a row for the age', () => {
+    const tall: Profile = { ...me, heightIn: 70 };
+    const count = (weightLb: number[], profile: Profile) =>
+      facts(readings({ weightLb }), profile, '2026-12-20').length;
+    expect(count([180], tall)).toBe(1);
+    expect(count([180], me)).toBe(0);
+    expect(count([], tall)).toBe(0);
+    expect(count([180], { ...tall, birthMonth: '2008-03' })).toBe(0);
+    expect(count([180], { ...tall, country: 'CA' })).toBe(0);
+    expect(count([180], { ...tall, birthMonth: '1940-01' })).toBe(1);
+  });
+
   it('waits for a few days of readings', () => {
     expect(facts(readings({ restingHr: [57, 58], steps: [9000] }), me, '2026-12-20')).toEqual([]);
   });
@@ -357,6 +390,13 @@ describe('facts', () => {
 });
 
 describe('profile', () => {
+  it('keeps body size off the TV unless told otherwise', () => {
+    expect(readBodySizeOnTv({})).toBe(false);
+    expect(readBodySizeOnTv({ HUB_BODY_SIZE_ON_TV: 'no' })).toBe(false);
+    expect(readBodySizeOnTv({ HUB_BODY_SIZE_ON_TV: ' Yes ' })).toBe(true);
+    expect(() => readBodySizeOnTv({ HUB_BODY_SIZE_ON_TV: 'maybe' })).toThrow(/must be yes or no/);
+  });
+
   it('needs a birth month and sex', () => {
     expect(readProfile({})).toBeUndefined();
     expect(readProfile({ HUB_SEX: 'male' })).toBeUndefined();

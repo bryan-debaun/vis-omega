@@ -132,7 +132,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         // A new cadence or tracker arrives as a change too, so refresh the list.
                         val latest = if (today.statusesCount != _state.value.trackers.size) hub.trackers() else null
                         val quip = runCatching { hub.quip() }.getOrNull()
-                        val card = runCatching { hub.card() }.getOrNull()
+                        val card = runCatching { hub.card(onlyYou = true) }.getOrNull()
                         _state.update {
                             it.copy(
                                 connected = true,

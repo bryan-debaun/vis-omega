@@ -93,6 +93,85 @@ export const US_STEPS = {
 };
 
 /**
+ * Body mass index of US adults, measured in a clinic. NCHS, Vital and Health Statistics series 3,
+ * no. 50 (2025), table 10: NHANES August 2021–August 2023. Leaves out pregnant women.
+ */
+export const BODY_SIZE = {
+  source: 'NHANES 2021–2023 body measurements, NCHS series 3 no. 50',
+  bands: [
+    {
+      from: 20,
+      to: 29,
+      label: '20–29',
+      data: {
+        male: bmi(18.9, 19.9, 21.6, 23.3, 27.0, 31.1, 34.2, 36.1, 39.6),
+        female: bmi(18.6, 19.9, 21.0, 22.2, 25.5, 31.6, 36.6, 39.7, 45.6),
+      },
+    },
+    {
+      from: 30,
+      to: 39,
+      label: '30–39',
+      data: {
+        male: bmi(21.2, 22.7, 23.3, 24.9, 27.8, 33.0, 35.6, 38.0, 42.5),
+        female: bmi(19.7, 21.3, 22.3, 24.2, 28.6, 35.2, 40.4, 42.1, 47.4),
+      },
+    },
+    {
+      from: 40,
+      to: 49,
+      label: '40–49',
+      data: {
+        male: bmi(22.2, 23.3, 24.1, 25.7, 28.9, 33.5, 35.8, 39.2, 45.0),
+        female: bmi(19.7, 21.9, 23.0, 24.6, 28.5, 35.1, 38.8, 41.0, 45.6),
+      },
+    },
+    {
+      from: 50,
+      to: 59,
+      label: '50–59',
+      data: {
+        male: bmi(21.6, 23.0, 24.1, 25.5, 29.0, 33.3, 36.6, 38.9, 44.6),
+        female: bmi(20.8, 22.3, 23.4, 24.9, 30.0, 36.5, 40.2, 42.4, 45.9),
+      },
+    },
+    {
+      from: 60,
+      to: 69,
+      label: '60–69',
+      data: {
+        male: bmi(21.2, 22.7, 23.9, 25.2, 28.3, 32.1, 34.1, 36.0, 39.9),
+        female: bmi(20.0, 22.0, 23.1, 24.8, 28.8, 34.5, 37.9, 40.0, 42.5),
+      },
+    },
+    {
+      from: 70,
+      to: 79,
+      label: '70–79',
+      data: {
+        male: bmi(21.6, 22.9, 23.9, 25.6, 28.8, 32.3, 34.6, 36.5, 39.2),
+        female: bmi(20.7, 22.0, 23.2, 24.7, 28.0, 33.4, 36.5, 38.3, 42.2),
+      },
+    },
+    {
+      from: 80,
+      to: 200,
+      label: '80 and over',
+      data: {
+        male: bmi(21.1, 22.8, 24.2, 24.6, 27.2, 30.2, 32.1, 32.6, 34.8),
+        female: bmi(19.2, 21.1, 22.0, 23.6, 26.9, 31.3, 33.3, 34.7, 36.3),
+      },
+    },
+  ] satisfies AgeBand<Percentiles>[],
+  band: (age: number) => inBand(BODY_SIZE.bands, age),
+};
+
+function bmi(...values: number[]): Percentiles {
+  const at = [5, 10, 15, 25, 50, 75, 85, 90, 95];
+  return values.map((value, i) => [at[i] ?? 0, value]);
+}
+
+/**
  * Share of US adults sleeping under 7 hours a day. NCHS QuickStats from NHIS 2020 (MMWR 71(10),
  * 2022).
  */

@@ -175,7 +175,11 @@ message GetQuipsResponse {
   repeated Quip quips = 1;
 }
 
-message GetCardRequest {}
+message GetCardRequest {
+  // Set by a screen only you look at, such as your phone. Without it, the body-size comparison is
+  // left out unless the hub allows it on the TV.
+  bool only_you = 1;
+}
 
 message GroupRating {
   string group = 1;

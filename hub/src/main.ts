@@ -3,7 +3,7 @@ import pg from 'pg';
 import { watchConfig } from './config.ts';
 import { readAmounts } from './daily.ts';
 import { anthropicMeals } from './meal.ts';
-import { readProfile } from './profile.ts';
+import { readBodySizeOnTv, readProfile } from './profile.ts';
 import { Heckler } from './quips.ts';
 import { startServer } from './server.ts';
 import { localDate } from './status.ts';
@@ -33,6 +33,7 @@ const server = await startServer({
   daily,
   targets,
   ...(profile ? { profile } : {}),
+  bodySizeOnTv: readBodySizeOnTv(process.env),
   ...(apiKey ? { meals: anthropicMeals(apiKey) } : {}),
   appsDir: fileURLToPath(new URL('../../apps/', import.meta.url)),
   token,

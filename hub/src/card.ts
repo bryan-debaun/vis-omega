@@ -1,5 +1,6 @@
 import type { Tracker } from './config.ts';
 import {
+  BODY_SIZE,
   OVERNIGHT_HRV,
   type Percentiles,
   percentileOf,
@@ -20,7 +21,9 @@ export const MEASURES = {
   hrv: { trackerId: 'hrv', metricId: 'rmssd' },
   steps: { trackerId: 'steps', metricId: 'steps' },
   sleepMinutes: { trackerId: 'sleep', metricId: 'minutes' },
+  weightLb: { trackerId: 'weight', metricId: 'weight' },
 } as const;
+/** One value for each day in the window that has one, oldest first. */
 export type Readings = Record<keyof typeof MEASURES, number[]>;
 
 export type GroupRating = { group: string; rating: number };
@@ -120,7 +123,46 @@ export function facts(readings: Readings, profile: Profile | undefined, today: s
       source: SHORT_SLEEP.source,
     });
   }
+  // The newest weight, not an average: it is logged about once a week.
+  const weightLb = readings.weightLb.at(-1);
+  const bodyBand = age === undefined ? undefined : BODY_SIZE.band(age);
+  if (profile?.heightIn && us && bodyBand && weightLb !== undefined) {
+    found.push({
+      trackerId: MEASURES.weightLb.trackerId,
+      versus: `US ${people} ${bodyBand.label}`,
+      source: BODY_SIZE.source,
+      ...bodySize(weightLb, profile.heightIn, bodyBand.data[profile.sex]),
+    });
+  }
   return found;
+}
+
+/** Says where a BMI falls and nothing about whether that is good, because it has no better end. */
+function bodySize(
+  weightLb: number,
+  heightIn: number,
+  table: Percentiles,
+): Pick<Fact, 'headline' | 'text'> {
+  const bmi = Math.round(((weightLb * 0.45359237) / (heightIn * 0.0254) ** 2) * 10) / 10;
+  const { percentile, beyond } = percentileOf(bmi, table);
+  const rank = Math.round(percentile);
+  const caveat = "BMI can't tell muscle from fat.";
+  if (beyond) {
+    const [side, share] = beyond === 'below' ? ['lower', 100 - rank] : ['higher', rank];
+    return {
+      headline: `${beyond === 'below' ? 'Under' : 'Over'} the ${ordinal(rank)}`,
+      text: `Your BMI of ${bmi} is ${side} than at least ${share}% of them. ${caveat}`,
+    };
+  }
+  return {
+    headline: `${ordinal(rank)} percentile`,
+    text: `Your BMI of ${bmi} is higher than about ${rank}% of them. ${caveat}`,
+  };
+}
+
+function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  return `${n}${teen ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 }
 
 /** Where a reading stands in a table, as a short headline and a sentence. */

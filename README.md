@@ -81,11 +81,15 @@ aren't kept yet: Android doesn't let an app read them in the background.
   A tracker that has never been logged counts as 0. The overall rating averages the
   groups.
 - **Facts.** These compare your averages with published numbers for people your age and sex:
-  resting heart rate, overnight HRV, steps and sleep. Each fact needs at least 3 days of
-  readings. Every reference number is in [`norms.ts`](hub/src/norms.ts) with its source.
+  resting heart rate, overnight HRV, steps, sleep and body size. Each needs at least 3 days of
+  readings, except body size, which uses the newest weight and your height. Every reference number is in [`norms.ts`](hub/src/norms.ts) with its source.
   Where a study has no row for you, that fact is skipped, never estimated.
 
-Age and sex come from the optional `HUB_BIRTH_MONTH` and `HUB_SEX` in `.env` (see
+The phone lists every fact, and the TV takes turns. Body size stays off the TV, where anyone in the
+room can see it, unless `HUB_BODY_SIZE_ON_TV=yes`. It says where your BMI falls, not whether that is
+good.
+
+Age, sex and height come from the optional `HUB_BIRTH_MONTH`, `HUB_SEX` and `HUB_HEIGHT_IN` in `.env` (see
 [`.env.example`](.env.example)). They never go in the repo. Without them, only the step
 comparison is made. Restart the hub after changing them:
 `docker compose up -d hub`.
