@@ -96,7 +96,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Installs the new version now. It closes the app when it works. */
+    /**
+     * Installs the new version now, which closes the app. Only ever from a tap: Play Protect asks about
+     * each new build, and would otherwise do so on top of another app.
+     */
     fun updateApp() {
         val release = _state.value.release ?: return
         if (_state.value.updating != null) return

@@ -155,17 +155,17 @@ scripts/publish-apps.sh          # or: scripts/publish-apps.sh phone
 ```
 
 This builds the apps from `main` and puts them in `apps/`, where the hub offers them to devices
-that have the token. **Publishing is releasing:** the apps then install it by themselves.
+that have the token.
 
-- **Phone:** in the background, once the app has been closed for 10 minutes and the phone is on
-  Wi-Fi. While the app is open, it shows an **Update** button instead.
-- **TV:** downloads while the screensaver shows, and installs after it closes. Opening **Vis Omega**
+- **Phone:** the app shows an **Update** button. It doesn't install in the background, because Google
+  Play Protect asks about every build it hasn't seen, on top of whatever you are doing. To skip the
+  scan, tap **More details**, then **Install without scanning**.
+- **TV:** by itself. It downloads while the screensaver shows, and installs after it closes. Opening **Vis Omega**
   from the TV's apps and leaving it again does the same.
 
 Entries, settings and permissions are kept. Each app needs Android's "install unknown apps" switch
-on once. Play Protect may still ask about a build it hasn't seen. If an update is refused or fails,
-the installed version keeps working and that version isn't tried again by itself: use **Update** on the
-phone, or open the app on the TV.
+on once. If an update is refused or fails, the installed version keeps working. The TV doesn't try
+that version again by itself: open the app there to do so.
 
 The version is the number of commits on `main`, so it goes up with every merge. Builds are signed
 with `~/.android/debug.keystore`. A build signed with another key can't update the apps, so always

@@ -66,16 +66,6 @@ import kotlinx.coroutines.withContext
 private val SPACE = Color(0xFF070812)
 
 class MainActivity : ComponentActivity() {
-    override fun onStart() {
-        super.onStart()
-        QuietUpdate.opened()
-    }
-
-    override fun onStop() {
-        QuietUpdate.closed()
-        super.onStop()
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Settings(this).configured) {
@@ -495,7 +485,7 @@ private fun SettingsScreen(state: UiState, model: AppModel, onDone: () -> Unit) 
             if (exportStatus.isNotEmpty()) Text(exportStatus, style = MaterialTheme.typography.bodySmall)
         }
         Text(
-            "Version ${model.version}. New versions come from the hub, and install themselves while the app is closed.",
+            "Version ${model.version}. New versions come from the hub, and show up on the main screen.",
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 12.dp),
         )

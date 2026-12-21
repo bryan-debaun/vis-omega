@@ -23,8 +23,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result = try {
         HealthSync.run(applicationContext)
         HealthArchive.run(applicationContext)
-        // Last, because it ends this process.
-        QuietUpdate.run(applicationContext)
         Result.success()
     } catch (e: CancellationException) {
         throw e
