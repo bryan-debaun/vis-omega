@@ -373,3 +373,64 @@ describe('reading a meal', () => {
     await expect(hub.readMeal({ photo })).rejects.toThrow('Too blurry.');
   });
 });
+
+describe('the health archive', () => {
+  const at = timestampFromDate(new Date('2026-12-20T12:00:00Z'));
+  const later = timestampFromDate(new Date('2026-12-20T13:00:00Z'));
+  const beat = (id: string, bpm: number, modifiedAt = at) => ({
+    id,
+    source: 'com.example',
+    startedAt: at,
+    endedAt: at,
+    modifiedAt,
+    data: JSON.stringify({ samples: [{ beatsPerMinute: bpm }], title: 'a "quoted", {odd} one' }),
+  });
+  const live = async () =>
+    (await pool.query('select id, data from live_health_records order by id')).rows.map((r) => [
+      r.id,
+      r.data.samples[0].beatsPerMinute,
+    ]);
+
+  it('keeps each record once, and every version of an edited one', async () => {
+    const send = (...records: ReturnType<typeof beat>[]) =>
+      hub.archiveHealth({ type: 'HeartRate', records });
+    expect((await send(beat('a', 60), beat('b', 70))).added).toBe(2);
+    expect((await send(beat('a', 60), beat('b', 71, later))).added).toBe(1);
+    expect(await live()).toEqual([
+      ['a', 60],
+      ['b', 71],
+    ]);
+    expect((await pool.query('select 1 from health_records')).rowCount).toBe(3);
+    expect((await send(beat('a', 62))).added).toBe(1); // more detail, same modified time
+    expect((await live())[0]).toEqual(['a', 62]);
+  });
+
+  it('hides a deleted record but keeps it', async () => {
+    await hub.archiveHealth({ type: 'HeartRate', records: [beat('a', 60)] });
+    await hub.archiveHealth({ type: 'HeartRate', deletedIds: ['a'] });
+    await hub.archiveHealth({ type: 'HeartRate', deletedIds: ['a'] });
+    expect(await live()).toEqual([]);
+    expect((await pool.query('select 1 from health_records')).rowCount).toBe(1);
+    await expect(pool.query('delete from health_records')).rejects.toThrow('append-only');
+  });
+
+  it('refuses a batch with a mistake in it, whole', async () => {
+    const send = (record: object) =>
+      codeOf(
+        hub.archiveHealth({
+          type: 'HeartRate',
+          records: [beat('a', 60), { ...beat('b', 1), ...record }],
+        }),
+      );
+    expect(await send({ data: '[1]' })).toBe('InvalidArgument');
+    expect(await send({ data: '{' })).toBe('InvalidArgument');
+    expect(await send({ id: '' })).toBe('InvalidArgument');
+    expect(await send({ modifiedAt: undefined })).toBe('InvalidArgument');
+    expect(await live()).toEqual([]);
+  });
+
+  it('leaves trackers alone', async () => {
+    await hub.archiveHealth({ type: 'Weight', records: [beat('a', 60)] });
+    expect((await today()).entries).toEqual([]);
+  });
+});

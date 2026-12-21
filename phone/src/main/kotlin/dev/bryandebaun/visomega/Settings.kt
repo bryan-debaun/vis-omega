@@ -38,6 +38,22 @@ class Settings(context: Context) {
         get() = prefs.getString("nightlyReport", null).orEmpty()
         set(value) = prefs.edit().putString("nightlyReport", value).apply()
 
+    /** How the last copy to the hub's archive went. */
+    var archiveReport: String
+        get() = prefs.getString("archiveReport", null).orEmpty()
+        set(value) = prefs.edit().putString("archiveReport", value).apply()
+
+    /**
+     * The archive's bookmark for one record type. Kept apart for all history and for the last 30
+     * days, so allowing history later reads that type again from the start.
+     */
+    fun archiveToken(type: String, allHistory: Boolean): String? = prefs.getString(archiveKey(type, allHistory), null)
+
+    fun setArchiveToken(type: String, allHistory: Boolean, token: String) =
+        prefs.edit().putString(archiveKey(type, allHistory), token).apply()
+
+    private fun archiveKey(type: String, allHistory: Boolean) = "archive.$type" + if (allHistory) ".all" else ""
+
     val configured: Boolean get() = token.isNotEmpty()
 
     fun hub(): Hub = Hub(address, token)

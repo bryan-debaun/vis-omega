@@ -14,6 +14,15 @@ export type Entry = {
   occurredAt: Date;
   source: string;
 };
+export type HealthRecord = {
+  id: string;
+  source: string;
+  startedAt: Date;
+  endedAt: Date;
+  modifiedAt: Date;
+  /** JSON text. */
+  data: string;
+};
 export type HistoryPoint = { date: string; value: number; source: string };
 type MetricRow = { tracker_id: string; metric_id: string; value: number };
 
@@ -195,6 +204,31 @@ export class Store {
       'insert into meal_reads (model, input_tokens, output_tokens) values ($1, $2, $3)',
       [u.model, u.inputTokens, u.outputTokens],
     );
+  }
+
+  /** Keeps raw health records, and notes which were deleted. Returns how many records were new. */
+  async archive(type: string, records: HealthRecord[], deletedIds: string[]): Promise<number> {
+    const added = await this.#pool.query(
+      `insert into health_records (type, id, source, started_at, ended_at, modified_at, data)
+       select $1, * from unnest($2::text[], $3::text[], $4::timestamptz[], $5::timestamptz[],
+         $6::timestamptz[], $7::jsonb[])
+       on conflict do nothing`,
+      [
+        type,
+        records.map((r) => r.id),
+        records.map((r) => r.source),
+        records.map((r) => r.startedAt),
+        records.map((r) => r.endedAt),
+        records.map((r) => r.modifiedAt),
+        records.map((r) => r.data),
+      ],
+    );
+    await this.#pool.query(
+      `insert into health_deletions (type, id) select $1, * from unnest($2::text[])
+       on conflict do nothing`,
+      [type, deletedIds],
+    );
+    return added.rowCount ?? 0;
   }
 
   async #insert(sql: string, values: unknown[]): Promise<pg.QueryResult> {
