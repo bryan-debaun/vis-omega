@@ -13,6 +13,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { HubService, MealKind, TrackerState } from '../gen/visomega/v1/hub_pb.js';
 import { type Config, type ConfigSource, loadConfig } from '../src/config.ts';
+import type { Daily } from '../src/daily.ts';
 import { MealError, type MealReader } from '../src/meal.ts';
 import { Heckler } from '../src/quips.ts';
 import { startServer } from '../src/server.ts';
@@ -41,6 +42,7 @@ let hub: Client<typeof HubService>;
 let now: Date;
 // Stands in for Anthropic's API, so no test sends a photo or spends money.
 let meals: MealReader | undefined;
+let daily: Daily | undefined;
 
 const withToken =
   (token: string): Interceptor =>
@@ -81,6 +83,7 @@ beforeEach(async () => {
   live = config;
   listeners.clear();
   meals = undefined;
+  daily = undefined;
   server = await startServer({
     config: source,
     store: new Store(pool),
@@ -89,6 +92,9 @@ beforeEach(async () => {
     now: () => now,
     // A made-up person, so the comparisons have someone to compare.
     profile: { birthMonth: '1993-03', sex: 'male', country: 'US' },
+    get daily() {
+      return daily;
+    },
     get meals() {
       return meals;
     },
@@ -267,6 +273,23 @@ it('gives history by day, with each source kept apart', async () => {
   const reps = { trackerId: 'pushups', metricId: 'reps', ...range };
   expect((await hub.getHistory(reps)).points).toMatchObject([{ date: '2026-12-19', value: 25 }]);
   expect(await codeOf(hub.getHistory({ ...reps, from: '2026-02-30' }))).toBe('InvalidArgument');
+});
+
+it('counts a daily amount without logging it, until something is logged', async () => {
+  const fuel = async () =>
+    (await hub.getCard({})).groups.find((g) => g.group === 'Body and fuel')?.rating;
+  expect(await fuel()).toBe(0);
+
+  daily = new Map([['water', { volume: 100 }]]);
+  expect(await statusOf('water')).toMatchObject({
+    state: TrackerState.DONE,
+    values: { volume: 100 },
+  });
+  expect(await fuel()).toBe(50); // water in full; no weigh-ins
+  expect((await today()).entries).toEqual([]);
+
+  await log('water', 'volume', 40);
+  expect((await statusOf('water'))?.values).toEqual({ volume: 40 });
 });
 
 it('scores the last two weeks and compares with people like you', async () => {

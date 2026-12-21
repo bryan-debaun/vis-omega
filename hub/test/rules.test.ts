@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { facts, type Readings, ratings } from '../src/card.ts';
 import { CONFIG_DIR, checkConfig, loadConfig, type Tracker, watchConfig } from '../src/config.ts';
+import { readDaily } from '../src/daily.ts';
 import { tidy } from '../src/meal.ts';
 import { OVERNIGHT_HRV, percentileOf } from '../src/norms.ts';
 import { ageOn, type Profile, readProfile } from '../src/profile.ts';
@@ -193,6 +194,24 @@ describe('ratings', () => {
     const all = ids(...config.trackers.map((t): [string, number] => [t.id, 14]));
     expect(ratings(config.trackers, all).overall).toBe(99);
     expect(ratings(config.trackers, ids(['pushups', 14])).overall).toBe(20); // 1 of 5 groups
+  });
+});
+
+describe('HUB_DAILY', () => {
+  const read = (HUB_DAILY?: string) => [...readDaily({ HUB_DAILY }, config)];
+
+  it('reads amounts, and is optional', () => {
+    expect(read()).toEqual([]);
+    expect(read('')).toEqual([]);
+    expect(read('water.volume=100, music.minutes=30')).toEqual([
+      ['water', { volume: 100 }],
+      ['music', { minutes: 30 }],
+    ]);
+  });
+
+  it('names a mistake', () => {
+    expect(() => read('water.cups=9')).toThrow('there is no metric "water.cups"');
+    expect(() => read('water.volume=lots')).toThrow('water.volume needs an amount above zero');
   });
 });
 

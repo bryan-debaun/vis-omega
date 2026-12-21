@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { watchConfig } from './config.ts';
+import { readDaily } from './daily.ts';
 import { anthropicMeals } from './meal.ts';
 import { readProfile } from './profile.ts';
 import { Heckler } from './quips.ts';
@@ -16,6 +17,7 @@ const profile = readProfile(process.env);
 const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
 
 const config = watchConfig();
+const daily = readDaily(process.env, config.current);
 const pool = new pg.Pool();
 pool.on('error', (error) => console.error('database connection lost:', error.message));
 await migrate(pool);
@@ -26,6 +28,7 @@ const server = await startServer({
   heckler: new Heckler(() => config.current.quips),
   timeZone,
   now: () => new Date(),
+  daily,
   ...(profile ? { profile } : {}),
   ...(apiKey ? { meals: anthropicMeals(apiKey) } : {}),
   token,
@@ -37,6 +40,7 @@ console.log(`hub ready: web ${server.port}, gRPC ${server.grpcPort}, time zone $
 console.log(
   profile ? 'profile set: comparisons on' : 'no profile in .env: only the step comparison',
 );
+if (daily.size > 0) console.log(`counted every day: ${[...daily.keys()].join(', ')}`);
 console.log(apiKey ? 'meal photos on' : 'no ANTHROPIC_API_KEY in .env: meal photos off');
 
 let stopping = false;

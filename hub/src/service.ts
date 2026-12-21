@@ -11,6 +11,7 @@ import {
 } from '../gen/visomega/v1/hub_pb.js';
 import { facts, MEASURES, ratings, WINDOW_DAYS } from './card.ts';
 import type { ConfigSource } from './config.ts';
+import { type Daily, fillDays, fillToday } from './daily.ts';
 import { type Meal, MealError, type MealReader } from './meal.ts';
 import type { Profile } from './profile.ts';
 import type { Heckler } from './quips.ts';
@@ -26,6 +27,8 @@ export type Deps = {
   now: () => Date;
   /** Who the readings belong to. Without it, the comparisons that need it are left out. */
   profile?: Profile;
+  /** Amounts counted every day without logging them. */
+  daily?: Daily;
   /** Reads photos of food. Without an API key there is none, and ReadMeal says so. */
   meals?: MealReader;
 };
@@ -105,6 +108,9 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
   config.onChange(() => changes.announce());
   const today = () => localDate(now(), timeZone);
   const trackers = () => config.current.trackers;
+  const daily = () => deps.daily ?? new Map();
+  const statuses = async (date: string) =>
+    fillToday(await store.statuses(trackers(), date), daily());
 
   const findMetric = (trackerId: string, metricId: string) => {
     const tracker = trackers().find((t) => t.id === trackerId);
@@ -172,13 +178,10 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
         // Taken before reading, so a change made while we read is not missed.
         const change = changes.next;
         const date = today();
-        const [statuses, entries] = await Promise.all([
-          store.statuses(trackers(), date),
-          store.entriesOn(date),
-        ]);
+        const [current, entries] = await Promise.all([statuses(date), store.entriesOn(date)]);
         yield {
           date,
-          statuses: statuses.map(({ tracker, state, daysOff, values }) => ({
+          statuses: current.map(({ tracker, state, daysOff, values }) => ({
             trackerId: tracker.id,
             state: STATES[state],
             daysOff,
@@ -198,7 +201,7 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
 
     async getQuips({ count, clean }) {
       if (count < 1 || count > 20) throw invalid('count must be between 1 and 20');
-      return { quips: heckler.pick(await store.statuses(trackers(), today()), count, clean) };
+      return { quips: heckler.pick(await statuses(today()), count, clean) };
     },
 
     async getCard() {
@@ -225,7 +228,7 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
         sleepMinutes: values(sleepMinutes),
       };
       return {
-        ...ratings(trackers(), logged),
+        ...ratings(trackers(), fillDays(logged, daily(), WINDOW_DAYS)),
         restingBpm: restingHr.at(-1)?.value ?? 0,
         facts: facts(readings, profile, to),
         windowDays: WINDOW_DAYS,
