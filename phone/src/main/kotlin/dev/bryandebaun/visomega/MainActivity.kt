@@ -151,7 +151,7 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit,
                     tracker,
                     statuses[tracker.id],
                     text,
-                    text.activities(tracker, state.today?.entriesList.orEmpty()),
+                    state.today?.entriesList.orEmpty().let { text.activities(tracker, it) + text.sets(tracker, it) },
                     onLog = { logging = tracker },
                     onPhoto = onMeal.takeIf { tracker.id == Meals.TRACKER },
                 )
@@ -180,8 +180,8 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit,
     }
 
     logging?.let { tracker ->
-        LogDialog(tracker, text, onDismiss = { logging = null }, onLog = { values, activity ->
-            model.log(tracker.id, values, activity)
+        LogDialog(tracker, text, onDismiss = { logging = null }, onLog = { amounts, activity ->
+            model.log(tracker.id, amounts, activity)
             logging = null
         })
     }
@@ -192,7 +192,7 @@ private fun TrackerCard(
     tracker: Tracker,
     status: TrackerStatus?,
     text: TrackerText,
-    activities: List<String>,
+    details: List<String>,
     onLog: () -> Unit,
     onPhoto: (() -> Unit)? = null,
 ) {
@@ -219,7 +219,7 @@ private fun TrackerCard(
                 if (values.isNotEmpty()) {
                     Text(values.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                 }
-                for (line in activities) Text(line, style = MaterialTheme.typography.bodySmall)
+                for (line in details) Text(line, style = MaterialTheme.typography.bodySmall)
             }
             onPhoto?.let { TextButton(onClick = it) { Text("Photo") } }
             TextButton(onClick = onLog) { Text("Log") }
@@ -233,13 +233,19 @@ private fun LogDialog(
     tracker: Tracker,
     text: TrackerText,
     onDismiss: () -> Unit,
-    onLog: (values: Map<String, Double>, activity: String) -> Unit,
+    onLog: (amounts: List<Pair<String, Double>>, activity: String) -> Unit,
 ) {
     var activity by remember { mutableStateOf("") }
     val typed = remember { mutableStateMapOf<String, String>() }
-    val values = tracker.metricsList.mapNotNull { m ->
-        typed[m.id]?.toDoubleOrNull()?.takeIf { it > 0 }?.let { m.id to text.stored(m, it) }
-    }.toMap()
+    val sets = remember { mutableStateMapOf<String, String>() }
+    // Null while something typed can't be logged.
+    val amounts = tracker.metricsList.map { m ->
+        if (m.sets) {
+            TrackerText.eachSet(sets[m.id].orEmpty(), typed[m.id].orEmpty())?.map { m.id to it }
+        } else {
+            listOfNotNull(typed[m.id]?.toDoubleOrNull()?.takeIf { it > 0 }?.let { m.id to text.stored(m, it) })
+        }
+    }.let { all -> if (null in all) null else all.filterNotNull().flatten() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Log ${tracker.name.lowercase()}") },
@@ -258,6 +264,16 @@ private fun LogDialog(
                     }
                 }
                 for (metric in tracker.metricsList) {
+                    if (metric.sets) {
+                        SetsRow(
+                            text.label(metric),
+                            sets[metric.id].orEmpty(),
+                            typed[metric.id].orEmpty(),
+                            onSets = { sets[metric.id] = it },
+                            onReps = { typed[metric.id] = it },
+                        )
+                        continue
+                    }
                     OutlinedTextField(
                         value = typed[metric.id].orEmpty(),
                         onValueChange = { typed[metric.id] = it },
@@ -266,17 +282,41 @@ private fun LogDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
                 }
-                if (tracker.metricsCount > 1) {
+                if (tracker.metricsList.any { it.sets }) {
+                    Text(
+                        "Up to ${TrackerText.MAX_SETS} sets. If the reps change between sets, log them separately.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else if (tracker.metricsCount > 1) {
                     Text("Leave a box empty to skip it.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
         confirmButton = {
-            val ready = values.isNotEmpty() && (activity.isNotEmpty() || tracker.activitiesCount == 0)
-            TextButton(enabled = ready, onClick = { onLog(values, activity) }) { Text("Log") }
+            val ready = !amounts.isNullOrEmpty() && (activity.isNotEmpty() || tracker.activitiesCount == 0)
+            TextButton(enabled = ready, onClick = { onLog(amounts.orEmpty(), activity) }) { Text("Log") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** "Pull-ups  [Sets] × [Reps]". */
+@Composable
+private fun SetsRow(name: String, sets: String, reps: String, onSets: (String) -> Unit, onReps: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.weight(1f))
+        for ((label, value, onChange) in listOf(Triple("Sets", sets, onSets), Triple("Reps", reps, onReps))) {
+            if (label == "Reps") Text("×")
+            OutlinedTextField(
+                value = value,
+                onValueChange = onChange,
+                label = { Text(label) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
 }
 
 @Composable

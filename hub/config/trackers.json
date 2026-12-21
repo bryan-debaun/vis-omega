@@ -27,10 +27,10 @@
     "everyDays": 1,
     "quips": "fitness",
     "metrics": [
-      { "id": "pushups", "unit": "push-ups", "kind": "sum" },
-      { "id": "pullups", "unit": "pull-ups", "kind": "sum" },
-      { "id": "dips", "unit": "dips", "kind": "sum" },
-      { "id": "situps", "unit": "sit-ups", "kind": "sum" }
+      { "id": "pushups", "unit": "push-ups", "kind": "sum", "sets": true },
+      { "id": "pullups", "unit": "pull-ups", "kind": "sum", "sets": true },
+      { "id": "dips", "unit": "dips", "kind": "sum", "sets": true },
+      { "id": "situps", "unit": "sit-ups", "kind": "sum", "sets": true }
     ]
   },
   {

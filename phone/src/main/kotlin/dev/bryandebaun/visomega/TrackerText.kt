@@ -41,7 +41,33 @@ class TrackerText(private val miles: Boolean) {
                 "${capital(activity)}: ${totals.joinToString(" · ")}"
             }
 
+    /** One line for each exercise today, such as "Pull-ups: 3 × 10, 1 × 8". [entries] are newest first. */
+    fun sets(tracker: Tracker, entries: List<Entry>): List<String> =
+        tracker.metricsList.filter { it.sets }.mapNotNull { m ->
+            val runs = mutableListOf<Pair<Int, Double>>()
+            for (e in entries.asReversed()) {
+                if (e.trackerId != tracker.id || e.metricId != m.id) continue
+                val last = runs.lastOrNull()
+                if (last?.second == e.value) runs[runs.lastIndex] = last.first + 1 to e.value else runs += 1 to e.value
+            }
+            if (runs.isEmpty()) return@mapNotNull null
+            "${label(m)}: ${runs.joinToString { (sets, reps) -> "$sets × ${number(reps)}" }}"
+        }
+
     companion object {
+        const val MAX_SETS = 20
+
+        /**
+         * One amount for each set. No sets typed means one. Empty when nothing was typed, and null
+         * when what was typed can't be logged, such as sets without reps.
+         */
+        fun eachSet(sets: String, reps: String): List<Double>? {
+            if (sets.isBlank() && reps.isBlank()) return emptyList()
+            val count = if (sets.isBlank()) 1 else sets.toIntOrNull()?.takeIf { it in 1..MAX_SETS }
+            val each = reps.toIntOrNull()?.takeIf { it > 0 }
+            return if (count == null || each == null) null else List(count) { each.toDouble() }
+        }
+
         private const val KM_PER_MILE = 1.609344
 
         fun capital(text: String): String = text.replaceFirstChar { it.uppercase() }

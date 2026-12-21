@@ -194,6 +194,10 @@ describe('logging', () => {
     const status = await statusOf('strength');
     expect(status).toMatchObject({ state: TrackerState.DONE, values: { dips: 12 } });
     expect(status?.values.pullups).toBeUndefined();
+    const { trackers } = await hub.listTrackers({});
+    const sets = (id: string) => trackers.find((t) => t.id === id)?.metrics.map((m) => m.sets);
+    expect(sets('strength')).toEqual([true, true, true, true]);
+    expect(sets('water')).toEqual([false]);
   });
 
   it('keeps which kind of workout it was, listed or not', async () => {

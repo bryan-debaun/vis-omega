@@ -52,6 +52,7 @@ is wrong, the hub keeps the last good version and says what in its log
   counts twice, so log only what the watch missed.
 - `optional: true` keeps a tracker for its numbers only: it is never due or overdue, and is left
   out of the ratings.
+- `sets: true` on a metric logs it as sets and reps. Every set is its own entry.
 - `kind` is `sum` if entries add up over a day, or `latest` if the newest one is the value.
 - Insults can use `{days}`, `{tracker}` and any of the tracker's metric ids. Mark the ones
   that swear, so they can be left out.

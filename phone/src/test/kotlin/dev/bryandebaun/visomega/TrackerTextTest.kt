@@ -27,6 +27,29 @@ class TrackerTextTest {
     }
 
     @Test
+    fun `every set is its own amount`() {
+        assertEquals(listOf(10.0, 10.0, 10.0), TrackerText.eachSet("3", "10"))
+        assertEquals(listOf(25.0), TrackerText.eachSet("", "25"))
+        assertEquals(emptyList<Double>(), TrackerText.eachSet("", ""))
+        for ((sets, reps) in listOf("3" to "", "0" to "10", "21" to "10", "3" to "0")) {
+            assertEquals(null, TrackerText.eachSet(sets, reps))
+        }
+    }
+
+    @Test
+    fun `sets are listed in the order they were done`() {
+        val strength = tracker {
+            id = "strength"
+            metrics += metric { id = "pullups"; unit = "pull-ups"; sets = true }
+            metrics += metric { id = "dips"; unit = "dips"; sets = true }
+        }
+        val newestFirst = listOf(8.0, 10.0, 10.0, 10.0).map {
+            entry { trackerId = "strength"; metricId = "pullups"; value = it }
+        }
+        assertEquals(listOf("Pull-ups: 3 × 10, 1 × 8"), miles.sets(strength, newestFirst))
+    }
+
+    @Test
     fun `a label does not repeat itself`() {
         assertEquals("Pull-ups", label("pullups", "pull-ups"))
         assertEquals("Volume (oz)", label("volume", "oz"))

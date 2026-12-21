@@ -123,16 +123,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun log(trackerId: String, values: Map<String, Double>, activity: String = "") {
+    /** Logs each metric and amount as its own entry, so every set is kept. */
+    fun log(trackerId: String, amounts: List<Pair<String, Double>>, activity: String = "") {
         viewModelScope.launch {
+            var sent = 0
             try {
                 val hub = settings.hub()
-                for ((metricId, value) in values) hub.logNow(trackerId, metricId, value, activity)
+                for ((metricId, value) in amounts) {
+                    hub.logNow(trackerId, metricId, value, activity)
+                    sent++
+                }
                 _state.update { it.copy(message = "Logged.") }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(message = "Not logged. ${describe(e)}") }
+                _state.update { it.copy(message = "${if (sent == 0) "Not logged" else "Only the first $sent of ${amounts.size} were logged"}. ${describe(e)}") }
             }
         }
     }

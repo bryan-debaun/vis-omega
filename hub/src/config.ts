@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
-export type Metric = { id: string; unit: string; kind: 'sum' | 'latest' };
+export type Metric = {
+  id: string;
+  unit: string;
+  kind: 'sum' | 'latest';
+  /** Logged as sets and reps, with one entry for each set. */
+  sets?: boolean;
+};
 export type Tracker = {
   id: string;
   name: string;
@@ -42,6 +48,9 @@ function problems({ trackers, quips }: Config): string[] {
     if (new Set(metricIds).size !== metricIds.length) found.push(`${t.id}: repeats a metric`);
     if (t.metrics.some((m) => m.kind !== 'sum' && m.kind !== 'latest')) {
       found.push(`${t.id}: a metric's kind must be sum or latest`);
+    }
+    if (t.metrics.some((m) => m.sets !== undefined && typeof m.sets !== 'boolean')) {
+      found.push(`${t.id}: a metric's sets must be true or false`);
     }
     if (t.optional !== undefined && typeof t.optional !== 'boolean') {
       found.push(`${t.id}: optional must be true or false`);
