@@ -105,11 +105,16 @@ update until you do.
 ## Back up
 
 ```sh
-docker compose exec -T db pg_dump -U hub hub > backup-$(date +%F).sql
+scripts/install-backup.sh
 ```
 
-Copy the file somewhere other than the Mac. It holds your personal data, so keep it private.
-Git ignores files with this name.
+This saves the database to `~/backups/vis-omega` every night at 4:15 and keeps the newest 30.
+The log is `~/Library/Logs/vis-omega-backup.log`. Run it again after changing
+`scripts/backup-db.sh`, because the nightly job uses its own copy. To save one now, run
+`scripts/backup-db.sh`.
+
+The backups are on the same disk as the database, so copy them to another drive now and then.
+They hold your personal data, so keep them private.
 
 ## Restore a backup
 
@@ -119,6 +124,6 @@ This replaces everything in the database with the backup. Make a fresh backup fi
 docker compose stop hub
 docker compose exec -T db dropdb -U hub hub
 docker compose exec -T db createdb -U hub hub
-docker compose exec -T db psql -U hub -d hub -q -v ON_ERROR_STOP=1 < backup-2026-12-20.sql
+docker compose exec -T db pg_restore -U hub -d hub --exit-on-error < ~/backups/vis-omega/NAME.dump
 docker compose up -d --wait
 ```
