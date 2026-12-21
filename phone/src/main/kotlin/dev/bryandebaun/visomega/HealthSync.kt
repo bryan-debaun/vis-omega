@@ -199,6 +199,7 @@ class HealthSync(private val client: HealthConnectClient, private val zone: Zone
             val client = HealthConnectClient.getOrCreate(context)
             val granted = client.permissionController.getGrantedPermissions()
             val types = TYPES.filter { HealthPermission.getReadPermission(it) in granted }.toSet()
+            if (types.isEmpty()) return "Nothing to sync: allow Health Connect in Settings."
             val typesKey = types.mapNotNull { it.simpleName }.sorted().joinToString(",")
             val sync = HealthSync(client)
             val now = Instant.now()
