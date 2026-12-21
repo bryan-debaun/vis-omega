@@ -68,7 +68,7 @@ class HealthReader(private val client: HealthConnectClient) {
             )
             listOf(
                 s.startTime.atZone(zone).toLocalDateTime(),
-                activityName(s.exerciseType),
+                activityName(s.exerciseType) ?: "other (${s.exerciseType})",
                 Duration.between(s.startTime, s.endTime).toMinutes(),
                 stats?.get(DistanceRecord.DISTANCE_TOTAL)?.inKilometers,
                 stats?.get(HeartRateRecord.BPM_AVG),
@@ -170,19 +170,24 @@ class HealthReader(private val client: HealthConnectClient) {
 
         val PERMISSIONS: Set<String> = TYPES.map { HealthPermission.getReadPermission(it) }.toSet()
 
-        fun activityName(type: Int): String = when (type) {
+        /** The hub's name for a kind of workout, matching its trackers.json where it has one. */
+        fun activityName(type: Int): String? = when (type) {
             ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "running"
             ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "treadmill"
             ExerciseSessionRecord.EXERCISE_TYPE_SOCCER -> "soccer"
             ExerciseSessionRecord.EXERCISE_TYPE_GOLF -> "golf"
-            ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE -> "erg"
+            ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE -> "erging"
             ExerciseSessionRecord.EXERCISE_TYPE_ROWING -> "rowing"
             ExerciseSessionRecord.EXERCISE_TYPE_BIKING -> "cycling"
             ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "indoor cycling"
             ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS -> "calisthenics"
             ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING -> "strength"
             ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "walking"
-            else -> "other ($type)"
+            ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "hiking"
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL,
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER,
+            -> "swimming"
+            else -> null
         }
 
         fun csv(header: List<String>, rows: List<List<Any?>>): String =

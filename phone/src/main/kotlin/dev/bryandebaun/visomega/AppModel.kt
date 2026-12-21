@@ -117,11 +117,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun log(trackerId: String, values: Map<String, Double>) {
+    fun log(trackerId: String, values: Map<String, Double>, activity: String = "") {
         viewModelScope.launch {
             try {
                 val hub = settings.hub()
-                for ((metricId, value) in values) hub.logNow(trackerId, metricId, value)
+                for ((metricId, value) in values) hub.logNow(trackerId, metricId, value, activity)
                 _state.update { it.copy(message = "Logged.") }
             } catch (e: CancellationException) {
                 throw e

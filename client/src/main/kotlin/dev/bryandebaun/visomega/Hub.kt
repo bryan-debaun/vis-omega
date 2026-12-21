@@ -39,6 +39,8 @@ data class Draft(
     val value: Double,
     val at: Instant,
     val source: String,
+    /** Which kind of workout, such as "running". Empty if there is none. */
+    val activity: String = "",
 )
 
 /** One Health Connect record, ready for the hub's archive. */
@@ -93,6 +95,7 @@ class Hub(address: String, token: String) {
                 metricId = draft.metricId
                 value = draft.value
                 source = draft.source
+                activity = draft.activity
                 occurredAt = time(draft.at)
             }
         }
@@ -100,8 +103,8 @@ class Hub(address: String, token: String) {
     }
 
     /** Logs something typed in by hand, now. */
-    suspend fun logNow(trackerId: String, metricId: String, value: Double) =
-        log(Draft(UUID.randomUUID().toString(), trackerId, metricId, value, Instant.now(), "phone"))
+    suspend fun logNow(trackerId: String, metricId: String, value: Double, activity: String = "") =
+        log(Draft(UUID.randomUUID().toString(), trackerId, metricId, value, Instant.now(), "phone", activity))
 
     suspend fun quip(): String? = quips(1).firstOrNull()
 

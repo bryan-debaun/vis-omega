@@ -32,12 +32,12 @@ describe('judge', () => {
     ['every other day, due today', 2, '2026-12-18', 'due', 1],
     ['every other day, missed', 2, '2026-12-17', 'overdue', 2],
   ])('%s', (_name, everyDays, last, state, daysOff) => {
-    const t = { ...tracker('pushups'), everyDays };
+    const t = { ...tracker('strength'), everyDays };
     expect(judge(t, '2026-12-20', last)).toEqual({ state, daysOff });
   });
 
   it('never nags about an optional tracker', () => {
-    const t = { ...tracker('pushups'), optional: true };
+    const t = { ...tracker('strength'), optional: true };
     expect(judge(t, '2026-12-20', '2026-12-01')).toEqual({ state: 'resting', daysOff: 0 });
     expect(judge(t, '2026-12-20', '2026-12-20').state).toBe('done');
   });
@@ -54,7 +54,7 @@ it('uses the local calendar day, not UTC', () => {
 describe('quips', () => {
   it('fills every slot', () => {
     const lines = pick(
-      [overdue('italian', 3, { words: 13000 }), overdue('music', 9), overdue('pushups', 1)],
+      [overdue('italian', 3, { words: 13000 }), overdue('music', 9), overdue('strength', 1)],
       200,
     ).map((q) => q.text);
     expect(lines.filter((l) => /[{}]|undefined/.test(l))).toEqual([]);
@@ -129,11 +129,11 @@ describe('watching the config', () => {
 
   it('picks up a saved change', async () => {
     const { watcher, logged, changes } = await watch();
-    await setEveryDays('pushups', 3);
+    await setEveryDays('strength', 3);
     await watcher.check();
-    expect(everyDays(watcher, 'pushups')).toBe(3);
+    expect(everyDays(watcher, 'strength')).toBe(3);
     expect(changes()).toBe(1);
-    expect(logged.at(-1)).toContain('pushups every 3 days');
+    expect(logged.at(-1)).toContain('strength every 3 days');
   });
 
   it('does nothing when the files are the same', async () => {
@@ -145,22 +145,22 @@ describe('watching the config', () => {
 
   it('keeps the last good config after a mistake, and says so once', async () => {
     const { watcher, logged, changes } = await watch();
-    await setEveryDays('pushups', 0);
+    await setEveryDays('strength', 0);
     await watcher.check();
     await watcher.check();
-    expect(everyDays(watcher, 'pushups')).toBe(1);
+    expect(everyDays(watcher, 'strength')).toBe(1);
     expect(changes()).toBe(0);
     expect(logged).toHaveLength(1);
-    expect(logged[0]).toContain('pushups: everyDays must be a whole number');
+    expect(logged[0]).toContain('strength: everyDays must be a whole number');
 
     await writeFile(trackersFile(), '[{ "id": ');
     await watcher.check();
     expect(logged.at(-1)).toContain('trackers.json is not valid JSON');
 
     await cp(new URL('trackers.json', CONFIG_DIR), trackersFile());
-    await setEveryDays('pushups', 2);
+    await setEveryDays('strength', 2);
     await watcher.check();
-    expect(everyDays(watcher, 'pushups')).toBe(2);
+    expect(everyDays(watcher, 'strength')).toBe(2);
     expect(changes()).toBe(1);
   });
 });
@@ -169,7 +169,10 @@ describe('ratings', () => {
   const ids = (...pairs: [string, number][]) => new Map(pairs);
 
   it('scores how much of two weeks kept each cadence', () => {
-    const { groups } = ratings(config.trackers, ids(['pushups', 7], ['weight', 2], ['workout', 9]));
+    const { groups } = ratings(
+      config.trackers,
+      ids(['strength', 7], ['weight', 2], ['workout', 9]),
+    );
     const of = (group: string) => groups.find((g) => g.group === group)?.rating;
     expect(of('Strength')).toBe(50); // daily, 7 of 14 days
     expect(of('Engine')).toBe(50); // a workout every other day is full marks; no steps
@@ -186,14 +189,14 @@ describe('ratings', () => {
       optional: true,
       metrics: [{ id: 'n', unit: 'n', kind: 'sum' }],
     };
-    const logged = ids(['pushups', 14]);
+    const logged = ids(['strength', 14]);
     expect(ratings([...config.trackers, extra], logged)).toEqual(ratings(config.trackers, logged));
   });
 
   it('gives each group the same weight in the overall', () => {
     const all = ids(...config.trackers.map((t): [string, number] => [t.id, 14]));
     expect(ratings(config.trackers, all).overall).toBe(99);
-    expect(ratings(config.trackers, ids(['pushups', 14])).overall).toBe(20); // 1 of 5 groups
+    expect(ratings(config.trackers, ids(['strength', 14])).overall).toBe(20); // 1 of 5 groups
   });
 });
 

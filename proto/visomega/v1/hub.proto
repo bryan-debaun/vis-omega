@@ -35,6 +35,8 @@ message Tracker {
   int32 every_days = 5;
   // Kept for its numbers only: never due or overdue, and left out of the ratings.
   bool optional = 6;
+  // What to offer when logging, such as "running" or "soccer". Empty when there is nothing to pick.
+  repeated string activities = 7;
 }
 
 message Metric {
@@ -60,6 +62,9 @@ message Entry {
   google.protobuf.Timestamp occurred_at = 5;
   // Where the number came from, such as "phone", "tv" or "duolingo".
   string source = 6;
+  // Which kind of workout it was, such as "running". Only for trackers with activities, and may be
+  // one the tracker does not list, because watches know more kinds. Empty if unknown.
+  string activity = 7;
 }
 
 enum TrackerState {

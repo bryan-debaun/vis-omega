@@ -5,18 +5,33 @@
     "group": "Engine",
     "everyDays": 2,
     "quips": "fitness",
+    "activities": [
+      "running",
+      "soccer",
+      "cycling",
+      "erging",
+      "walking",
+      "hiking",
+      "swimming",
+      "other"
+    ],
     "metrics": [
       { "id": "minutes", "unit": "min", "kind": "sum" },
       { "id": "distance", "unit": "km", "kind": "sum" }
     ]
   },
   {
-    "id": "pushups",
-    "name": "Pushups",
+    "id": "strength",
+    "name": "Strength",
     "group": "Strength",
     "everyDays": 1,
     "quips": "fitness",
-    "metrics": [{ "id": "reps", "unit": "reps", "kind": "sum" }]
+    "metrics": [
+      { "id": "pushups", "unit": "push-ups", "kind": "sum" },
+      { "id": "pullups", "unit": "pull-ups", "kind": "sum" },
+      { "id": "dips", "unit": "dips", "kind": "sum" },
+      { "id": "situps", "unit": "sit-ups", "kind": "sum" }
+    ]
   },
   {
     "id": "weight",

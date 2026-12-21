@@ -11,8 +11,12 @@ export type Tracker = {
   quips?: string;
   /** Kept for its numbers only: never due or overdue, and left out of the ratings. */
   optional?: boolean;
+  /** What to pick from when logging. Synced workouts may bring others. */
+  activities?: string[];
   metrics: Metric[];
 };
+/** Lowercase, so a synced "running" and a logged one are the same. */
+export const ACTIVITY = /^[a-z][a-z -]{0,39}$/;
 export type QuipTemplate = { text: string; swears?: boolean };
 export type Config = { trackers: Tracker[]; quips: Record<string, QuipTemplate[]> };
 
@@ -41,6 +45,14 @@ function problems({ trackers, quips }: Config): string[] {
     }
     if (t.optional !== undefined && typeof t.optional !== 'boolean') {
       found.push(`${t.id}: optional must be true or false`);
+    }
+    if (t.activities !== undefined) {
+      const { activities } = t;
+      if (!Array.isArray(activities) || !activities.every((a) => ACTIVITY.test(a))) {
+        found.push(`${t.id}: activities must be a list of lowercase names`);
+      } else if (new Set(activities).size !== activities.length) {
+        found.push(`${t.id}: repeats an activity`);
+      }
     }
     if (t.quips === undefined) continue;
     const set = quips[t.quips];

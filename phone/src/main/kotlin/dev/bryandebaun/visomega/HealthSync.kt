@@ -76,9 +76,10 @@ class HealthSync(private val client: HealthConnectClient, private val zone: Zone
         val id = record.metadata.id
         return when (record) {
             is ExerciseSessionRecord -> buildList {
+                val activity = HealthReader.activityName(record.exerciseType).orEmpty()
                 val minutes = Duration.between(record.startTime, record.endTime).toMinutes().toDouble()
                 if (Entries.usable(minutes)) {
-                    add(Draft(Entries.id("workout", id, "minutes"), "workout", "minutes", minutes, record.startTime, source))
+                    add(Draft(Entries.id("workout", id, "minutes"), "workout", "minutes", minutes, record.startTime, source, activity))
                 }
                 // Only what the same app recorded, so the phone's own step distance isn't added in.
                 val km = runCatching {
@@ -92,7 +93,7 @@ class HealthSync(private val client: HealthConnectClient, private val zone: Zone
                 }.getOrNull()
                 if (km != null && Entries.usable(km)) {
                     val rounded = Math.round(km * 100) / 100.0
-                    add(Draft(Entries.id("workout", id, "distance"), "workout", "distance", rounded, record.startTime, source))
+                    add(Draft(Entries.id("workout", id, "distance"), "workout", "distance", rounded, record.startTime, source, activity))
                 }
             }
             is SleepSessionRecord -> {
