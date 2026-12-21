@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageInstaller.SessionParams
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import dev.bryandebaun.visomega.v1.AppRelease
 import java.security.DigestOutputStream
@@ -22,8 +24,9 @@ import kotlinx.coroutines.withContext
  * Updates this app from the hub. Downloading and installing are apart, because installing closes the
  * app: the caller picks a moment when nobody is looking at it.
  *
- * Android lets an app update itself without asking, but may still want a person's OK. It also only
- * accepts a build signed with the same key, so nothing else on the network can slip one in.
+ * Android lets an app update itself without asking once "install unknown apps" is on for it: see
+ * [allowed]. It may still want a person's OK. It also only accepts a build
+ * signed with the same key, so nothing else on the network can slip one in.
  *
  * [app] is the hub's name for it, "phone" or "tv".
  */
@@ -39,8 +42,9 @@ class Updater(context: Context, private val app: String) {
     suspend fun newer(hub: Hub): AppRelease? =
         hub.release(app)?.takeIf { it.versionCode > info.longVersionCode }
 
-    /** Whether Android turned this version down, or wants a person's OK for it. */
-    fun needsPerson(release: AppRelease): Boolean = prefs.getLong(REFUSED, 0) == release.versionCode
+    /** Whether Android would ask, or turned this version down before. */
+    fun needsPerson(release: AppRelease): Boolean =
+        !allowed(context) || prefs.getLong(REFUSED, 0) == release.versionCode
 
     /** Downloads [release], unless it already was. If it stops part way, nothing is kept. */
     suspend fun download(hub: Hub, release: AppRelease, onProgress: (percent: Int) -> Unit = {}) = one.withLock {
@@ -108,6 +112,13 @@ class Updater(context: Context, private val app: String) {
 
         /** Why the last install did not work, for the screen that asked for it. */
         val problems: StateFlow<String?> = problem
+
+        /** Whether "install unknown apps" is on for this app. */
+        fun allowed(context: Context): Boolean = context.packageManager.canRequestPackageInstalls()
+
+        /** Android's screen with that switch. */
+        fun allowScreen(context: Context): Intent =
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", context.packageName, null))
 
         internal fun prefs(context: Context) = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
 

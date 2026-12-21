@@ -144,10 +144,12 @@ private fun TodayScreen(
     val statuses = state.today?.statusesList.orEmpty().associateBy { it.trackerId }
     val text = TrackerText(state.miles)
     val context = LocalContext.current
+    var allowedUpdates by remember { mutableStateOf(Updater.allowed(context)) }
     var allowedAsleep by remember { mutableStateOf(BackgroundAccess.allowed(context)) }
-    // Checked again on the way back from Android's dialog.
+    // Checked again on the way back from Android's screens.
     LifecycleResumeEffect(Unit) {
         allowedAsleep = BackgroundAccess.allowed(context)
+        allowedUpdates = Updater.allowed(context)
         onPauseOrDispose { }
     }
 
@@ -176,7 +178,7 @@ private fun TodayScreen(
         state.release?.let { release ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(state.updating ?: "Version ${release.versionName} is ready.", Modifier.weight(1f))
-                if (state.updating == null) OutlinedButton(onClick = model::updateApp) { Text("Update") }
+                if (state.updating == null && allowedUpdates) OutlinedButton(onClick = model::updateApp) { Text("Update") }
             }
             state.updateProblem?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -205,6 +207,15 @@ private fun TodayScreen(
             state.syncReport.ifEmpty { "Health Connect has not been synced yet." },
             style = MaterialTheme.typography.bodySmall,
         )
+        if (!allowedUpdates) {
+            Text(
+                "New versions can come straight from the hub, once Android lets this app install them.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedButton(onClick = { context.startActivity(Updater.allowScreen(context)) }) {
+                Text("Allow updates")
+            }
+        }
         if (!allowedAsleep) {
             Text(
                 "The 9 PM sync can fail while the phone is asleep, because Android blocks this app's network.",
