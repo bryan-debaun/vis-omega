@@ -112,8 +112,8 @@ beforeEach(async () => {
 
 const pushups = (value: number) => ({
   id: randomUUID(),
-  trackerId: 'pushups',
-  metricId: 'reps',
+  trackerId: 'strength',
+  metricId: 'pushups',
   value,
   source: 'phone',
 });
@@ -159,8 +159,8 @@ describe('logging', () => {
     await hub.logEntry({ entry: pushups(20) });
     await hub.logEntry({ entry });
     await hub.logEntry({ entry });
-    const status = await statusOf('pushups');
-    expect(status).toMatchObject({ state: TrackerState.DONE, values: { reps: 35 } });
+    const status = await statusOf('strength');
+    expect(status).toMatchObject({ state: TrackerState.DONE, values: { pushups: 35 } });
   });
 
   it('corrects an entry, then undoes the correction', async () => {
@@ -168,12 +168,12 @@ describe('logging', () => {
     await hub.logEntry({ entry: wrong });
     await hub.logEntry({ entry: right, replaces: wrong.id });
     await hub.logEntry({ entry: right, replaces: wrong.id });
-    expect((await statusOf('pushups'))?.values.reps).toBe(20);
+    expect((await statusOf('strength'))?.values.pushups).toBe(20);
     const undo = { id: randomUUID(), entryId: right.id };
     await hub.undoEntry(undo);
     await hub.undoEntry(undo);
     expect((await today()).entries).toEqual([]);
-    expect((await statusOf('pushups'))?.state).toBe(TrackerState.NOT_STARTED);
+    expect((await statusOf('strength'))?.state).toBe(TrackerState.NOT_STARTED);
   });
 
   it('refuses to change an entry twice, or one that is not there', async () => {
@@ -186,6 +186,36 @@ describe('logging', () => {
     expect(await codeOf(hub.logEntry({ entry: pushups(5), replaces: entry.id }))).toBe(
       'FailedPrecondition',
     );
+  });
+
+  it('counts any exercise as strength, and keeps each count apart', async () => {
+    await log('strength', 'pullups', 8, daysAgo(1));
+    await log('strength', 'dips', 12);
+    const status = await statusOf('strength');
+    expect(status).toMatchObject({ state: TrackerState.DONE, values: { dips: 12 } });
+    expect(status?.values.pullups).toBeUndefined();
+    const { trackers } = await hub.listTrackers({});
+    const sets = (id: string) => trackers.find((t) => t.id === id)?.metrics.map((m) => m.sets);
+    expect(sets('strength')).toEqual([true, true, true, true]);
+    expect(sets('water')).toEqual([false]);
+  });
+
+  it('keeps which kind of workout it was, listed or not', async () => {
+    const run = { id: randomUUID(), trackerId: 'workout', metricId: 'distance', value: 5 };
+    const send = (activity: string, change = {}) =>
+      hub.logEntry({ entry: { ...run, source: 'phone', activity, ...change } });
+    expect((await send('running')).entry?.activity).toBe('running');
+    await send('golf', { id: randomUUID() });
+    await log('workout', 'minutes', 30);
+    const kinds = (await today()).entries.map((e) => e.activity);
+    expect(kinds.sort()).toEqual(['', 'golf', 'running']);
+    expect(await codeOf(send('Running!', { id: randomUUID() }))).toBe('InvalidArgument');
+    expect(
+      await codeOf(send('running', { id: randomUUID(), trackerId: 'steps', metricId: 'steps' })),
+    ).toBe('InvalidArgument');
+    const listed = (await hub.listTrackers({})).trackers;
+    expect(listed.find((t) => t.id === 'workout')?.activities).toContain('erging');
+    expect(listed.find((t) => t.id === 'steps')?.activities).toEqual([]);
   });
 
   it('keeps the newest weight until there is another', async () => {
@@ -226,7 +256,7 @@ describe('logging', () => {
 it('pushes a change to an open screen', async () => {
   const seen: (number | undefined)[] = [];
   for await (const { statuses } of hub.watchToday({})) {
-    seen.push(statuses.find((s) => s.trackerId === 'pushups')?.values.reps);
+    seen.push(statuses.find((s) => s.trackerId === 'strength')?.values.pushups);
     if (seen.length === 2) break;
     await hub.logEntry({ entry: pushups(20) });
   }
@@ -234,18 +264,18 @@ it('pushes a change to an open screen', async () => {
 });
 
 it('uses a new cadence at once, and tells an open screen', async () => {
-  await log('pushups', 'reps', 10, daysAgo(2));
+  await log('strength', 'pushups', 10, daysAgo(2));
   const seen: (TrackerState | undefined)[] = [];
   for await (const { statuses } of hub.watchToday({})) {
-    seen.push(statuses.find((s) => s.trackerId === 'pushups')?.state);
+    seen.push(statuses.find((s) => s.trackerId === 'strength')?.state);
     if (seen.length === 2) break;
     changeConfig({
       ...config,
-      trackers: config.trackers.map((t) => (t.id === 'pushups' ? { ...t, everyDays: 3 } : t)),
+      trackers: config.trackers.map((t) => (t.id === 'strength' ? { ...t, everyDays: 3 } : t)),
     });
   }
   expect(seen).toEqual([TrackerState.OVERDUE, TrackerState.RESTING]);
-  const listed = (await hub.listTrackers({})).trackers.find((t) => t.id === 'pushups');
+  const listed = (await hub.listTrackers({})).trackers.find((t) => t.id === 'strength');
   expect(listed?.everyDays).toBe(3);
 });
 
@@ -262,15 +292,15 @@ it('mocks what is overdue, and stops once it is done', async () => {
 it('gives history by day, with each source kept apart', async () => {
   await log('italian', 'words', 13000, daysAgo(2), 'duolingo');
   await log('italian', 'words', 900, daysAgo(1), 'rosetta');
-  await log('pushups', 'reps', 10, daysAgo(1));
-  await log('pushups', 'reps', 15, daysAgo(1));
+  await log('strength', 'pushups', 10, daysAgo(1));
+  await log('strength', 'pushups', 15, daysAgo(1));
   const range = { from: '2026-12-01', to: '2026-12-20' };
   const words = await hub.getHistory({ trackerId: 'italian', metricId: 'words', ...range });
   expect(words.points).toMatchObject([
     { date: '2026-12-18', value: 13000, source: 'duolingo' },
     { date: '2026-12-19', value: 900, source: 'rosetta' },
   ]);
-  const reps = { trackerId: 'pushups', metricId: 'reps', ...range };
+  const reps = { trackerId: 'strength', metricId: 'pushups', ...range };
   expect((await hub.getHistory(reps)).points).toMatchObject([{ date: '2026-12-19', value: 25 }]);
   expect(await codeOf(hub.getHistory({ ...reps, from: '2026-02-30' }))).toBe('InvalidArgument');
 });

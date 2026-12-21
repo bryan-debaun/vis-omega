@@ -13,6 +13,8 @@ export type Entry = {
   value: number;
   occurredAt: Date;
   source: string;
+  /** Empty when it was not given. */
+  activity: string;
 };
 export type HealthRecord = {
   id: string;
@@ -30,7 +32,7 @@ type MetricRow = { tracker_id: string; metric_id: string; value: number };
 export class ReplaceError extends Error {}
 
 const ENTRY = `id, tracker_id as "trackerId", metric_id as "metricId", value,
-  occurred_at as "occurredAt", source`;
+  occurred_at as "occurredAt", source, coalesce(activity, '') as activity`;
 
 export async function migrate(pool: pg.Pool): Promise<void> {
   const dir = new URL('../migrations/', import.meta.url);
@@ -74,8 +76,8 @@ export class Store {
     }
     await this.#insert(
       `insert into entries
-         (id, tracker_id, metric_id, value, occurred_at, local_date, source, replaces)
-       values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing`,
+         (id, tracker_id, metric_id, value, occurred_at, local_date, source, replaces, activity)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (id) do nothing`,
       [
         entry.id,
         entry.trackerId,
@@ -85,6 +87,7 @@ export class Store {
         date,
         entry.source,
         replaces ?? null,
+        entry.activity || null,
       ],
     );
     const stored = await this.#pool.query<Entry>(

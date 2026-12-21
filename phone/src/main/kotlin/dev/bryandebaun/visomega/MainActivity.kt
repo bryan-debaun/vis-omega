@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -110,6 +113,7 @@ private fun App(model: AppModel = viewModel()) {
 private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit, onMeal: () -> Unit) {
     var logging by remember { mutableStateOf<Tracker?>(null) }
     val statuses = state.today?.statusesList.orEmpty().associateBy { it.trackerId }
+    val text = TrackerText(state.miles)
     val context = LocalContext.current
     var allowedAsleep by remember { mutableStateOf(BackgroundAccess.allowed(context)) }
     // Checked again on the way back from Android's dialog.
@@ -146,6 +150,8 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit,
                 TrackerCard(
                     tracker,
                     statuses[tracker.id],
+                    text,
+                    state.today?.entriesList.orEmpty().let { text.activities(tracker, it) + text.sets(tracker, it) },
                     onLog = { logging = tracker },
                     onPhoto = onMeal.takeIf { tracker.id == Meals.TRACKER },
                 )
@@ -174,8 +180,8 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit,
     }
 
     logging?.let { tracker ->
-        LogDialog(tracker, onDismiss = { logging = null }, onLog = { values ->
-            model.log(tracker.id, values)
+        LogDialog(tracker, text, onDismiss = { logging = null }, onLog = { amounts, activity ->
+            model.log(tracker.id, amounts, activity)
             logging = null
         })
     }
@@ -185,6 +191,8 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit,
 private fun TrackerCard(
     tracker: Tracker,
     status: TrackerStatus?,
+    text: TrackerText,
+    details: List<String>,
     onLog: () -> Unit,
     onPhoto: (() -> Unit)? = null,
 ) {
@@ -201,7 +209,7 @@ private fun TrackerCard(
         else -> "…" to Color(0xFF9E9E9E)
     }
     val values = tracker.metricsList.mapNotNull { m ->
-        status?.valuesMap?.get(m.id)?.let { "${number(it)} ${m.unit}" }
+        status?.valuesMap?.get(m.id)?.let { text.amount(m, it) }
     }
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -211,6 +219,7 @@ private fun TrackerCard(
                 if (values.isNotEmpty()) {
                     Text(values.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                 }
+                for (line in details) Text(line, style = MaterialTheme.typography.bodySmall)
             }
             onPhoto?.let { TextButton(onClick = it) { Text("Photo") } }
             TextButton(onClick = onLog) { Text("Log") }
@@ -218,36 +227,96 @@ private fun TrackerCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LogDialog(tracker: Tracker, onDismiss: () -> Unit, onLog: (Map<String, Double>) -> Unit) {
+private fun LogDialog(
+    tracker: Tracker,
+    text: TrackerText,
+    onDismiss: () -> Unit,
+    onLog: (amounts: List<Pair<String, Double>>, activity: String) -> Unit,
+) {
+    var activity by remember { mutableStateOf("") }
     val typed = remember { mutableStateMapOf<String, String>() }
-    val values = tracker.metricsList.mapNotNull { m ->
-        typed[m.id]?.toDoubleOrNull()?.takeIf { it > 0 }?.let { m.id to it }
-    }.toMap()
+    val sets = remember { mutableStateMapOf<String, String>() }
+    // Null while something typed can't be logged.
+    val amounts = tracker.metricsList.map { m ->
+        if (m.sets) {
+            TrackerText.eachSet(sets[m.id].orEmpty(), typed[m.id].orEmpty())?.map { m.id to it }
+        } else {
+            listOfNotNull(typed[m.id]?.toDoubleOrNull()?.takeIf { it > 0 }?.let { m.id to text.stored(m, it) })
+        }
+    }.let { all -> if (null in all) null else all.filterNotNull().flatten() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Log ${tracker.name.lowercase()}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (name in tracker.activitiesList) {
+                        FilterChip(
+                            selected = name == activity,
+                            onClick = { activity = name },
+                            label = { Text(TrackerText.capital(name)) },
+                        )
+                    }
+                }
                 for (metric in tracker.metricsList) {
+                    if (metric.sets) {
+                        SetsRow(
+                            text.label(metric),
+                            sets[metric.id].orEmpty(),
+                            typed[metric.id].orEmpty(),
+                            onSets = { sets[metric.id] = it },
+                            onReps = { typed[metric.id] = it },
+                        )
+                        continue
+                    }
                     OutlinedTextField(
                         value = typed[metric.id].orEmpty(),
                         onValueChange = { typed[metric.id] = it },
-                        label = { Text("${metric.id.replace('_', ' ')} (${metric.unit})") },
+                        label = { Text(text.label(metric)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
                 }
-                if (tracker.metricsCount > 1) {
+                if (tracker.metricsList.any { it.sets }) {
+                    Text(
+                        "Up to ${TrackerText.MAX_SETS} sets. If the reps change between sets, log them separately.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else if (tracker.metricsCount > 1) {
                     Text("Leave a box empty to skip it.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = values.isNotEmpty(), onClick = { onLog(values) }) { Text("Log") }
+            val ready = !amounts.isNullOrEmpty() && (activity.isNotEmpty() || tracker.activitiesCount == 0)
+            TextButton(enabled = ready, onClick = { onLog(amounts.orEmpty(), activity) }) { Text("Log") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** "Pull-ups  [Sets] × [Reps]". */
+@Composable
+private fun SetsRow(name: String, sets: String, reps: String, onSets: (String) -> Unit, onReps: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.weight(1f))
+        for ((label, value, onChange) in listOf(Triple("Sets", sets, onSets), Triple("Reps", reps, onReps))) {
+            if (label == "Reps") Text("×")
+            OutlinedTextField(
+                value = value,
+                onValueChange = onChange,
+                label = { Text(label) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
 }
 
 @Composable
@@ -302,6 +371,16 @@ private fun SettingsScreen(state: UiState, model: AppModel, onDone: () -> Unit) 
                 onClick = { model.connect(address, token.ifBlank { Settings(context).token }) },
             ) { Text("Connect") }
             if (state.configured) OutlinedButton(onClick = onDone) { Text("Done") }
+        }
+
+        Text(
+            "Distance",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(state.miles, onClick = { model.useMiles(true) }, label = { Text("Miles") })
+            FilterChip(!state.miles, onClick = { model.useMiles(false) }, label = { Text("Kilometers") })
         }
 
         Text(

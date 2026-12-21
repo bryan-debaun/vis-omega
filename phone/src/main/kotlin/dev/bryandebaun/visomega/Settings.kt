@@ -15,6 +15,11 @@ class Settings(context: Context) {
         get() = prefs.getString("token", null).orEmpty()
         set(value) = prefs.edit().putString("token", value).apply()
 
+    /** Whether distances are shown and typed in miles. The hub always keeps kilometers. */
+    var miles: Boolean
+        get() = prefs.getBoolean("miles", true)
+        set(value) = prefs.edit().putBoolean("miles", value).apply()
+
     /** Health Connect's bookmark: the next sync asks for whatever changed after it. */
     var changesToken: String?
         get() = prefs.getString("changesToken", null)

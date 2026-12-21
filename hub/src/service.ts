@@ -10,7 +10,7 @@ import {
   TrackerState,
 } from '../gen/visomega/v1/hub_pb.js';
 import { facts, MEASURES, ratings, WINDOW_DAYS } from './card.ts';
-import type { ConfigSource } from './config.ts';
+import { ACTIVITY, type ConfigSource } from './config.ts';
 import { type Daily, fillDays, fillToday } from './daily.ts';
 import { type Meal, MealError, type MealReader } from './meal.ts';
 import type { Profile } from './profile.ts';
@@ -153,35 +153,45 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
   return {
     listTrackers() {
       return {
-        trackers: trackers().map(({ id, name, group, everyDays, optional, metrics }) => ({
-          id,
-          name,
-          group,
-          everyDays,
-          optional: optional ?? false,
-          metrics: metrics.map((m) => ({
-            id: m.id,
-            unit: m.unit,
-            kind: m.kind === 'sum' ? MetricKind.SUM : MetricKind.LATEST,
-          })),
-        })),
+        trackers: trackers().map(
+          ({ id, name, group, everyDays, optional, activities, metrics }) => ({
+            id,
+            name,
+            group,
+            everyDays,
+            optional: optional ?? false,
+            activities: activities ?? [],
+            metrics: metrics.map((m) => ({
+              id: m.id,
+              unit: m.unit,
+              sets: m.sets ?? false,
+              kind: m.kind === 'sum' ? MetricKind.SUM : MetricKind.LATEST,
+            })),
+          }),
+        ),
       };
     },
 
     async logEntry({ entry, replaces }) {
       if (!entry) throw invalid('entry is missing');
-      const { trackerId, metricId, value, source } = entry;
+      const { trackerId, metricId, value, source, activity } = entry;
       const id = checkUuid(entry.id, 'entry.id');
       findMetric(trackerId, metricId);
       if (!Number.isFinite(value) || value <= 0) throw invalid('entry.value must be above zero');
       if (!source) throw invalid('entry.source is missing');
+      if (activity !== '') {
+        if (!trackers().find((t) => t.id === trackerId)?.activities) {
+          throw invalid(`"${trackerId}" has no activities`);
+        }
+        if (!ACTIVITY.test(activity)) throw invalid('entry.activity must be a lowercase name');
+      }
       const occurredAt = entry.occurredAt ? timestampDate(entry.occurredAt) : now();
       if (Number.isNaN(occurredAt.getTime())) throw invalid('entry.occurred_at is not a time');
       const date = localDate(occurredAt, timeZone);
       if (date > today()) throw invalid('entry.occurred_at is in the future');
       const replaced = replaces === undefined ? undefined : checkUuid(replaces, 'replaces');
       const stored = await changing(
-        store.add({ id, trackerId, metricId, value, occurredAt, source }, date, replaced),
+        store.add({ id, trackerId, metricId, value, occurredAt, source, activity }, date, replaced),
       );
       return { entry: toMessage(stored) };
     },

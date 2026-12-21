@@ -47,8 +47,12 @@ is wrong, the hub keeps the last good version and says what in its log
   `HUB_DAILY=water.volume=100`. It counts as done each day and in the ratings, but no entry is
   stored. Logging that tracker by hand replaces the amount for that day. Run
   `docker compose up -d hub` after changing it.
+- `activities` lists the kinds of workout to pick from when logging. Synced workouts bring their own
+  kind, which may be one the list does not have. A run logged by hand and also synced from a watch
+  counts twice, so log only what the watch missed.
 - `optional: true` keeps a tracker for its numbers only: it is never due or overdue, and is left
   out of the ratings.
+- `sets: true` on a metric logs it as sets and reps. Every set is its own entry.
 - `kind` is `sum` if entries add up over a day, or `latest` if the newest one is the value.
 - Insults can use `{days}`, `{tracker}` and any of the tracker's metric ids. Mark the ones
   that swear, so they can be left out.
