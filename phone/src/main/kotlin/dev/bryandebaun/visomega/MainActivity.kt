@@ -66,6 +66,16 @@ import kotlinx.coroutines.withContext
 private val SPACE = Color(0xFF070812)
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        QuietUpdate.opened()
+    }
+
+    override fun onStop() {
+        QuietUpdate.closed()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Settings(this).configured) {
@@ -97,7 +107,10 @@ private fun App(model: AppModel = viewModel()) {
     }
     // Opening the app, or coming back to it, brings in whatever the phone has recorded since.
     LifecycleStartEffect(state.configured) {
-        if (state.configured) model.syncNow()
+        if (state.configured) {
+            model.syncNow()
+            model.checkForUpdate()
+        }
         onStopOrDispose { }
     }
     BackHandler(enabled = showSettings && state.configured) { showSettings = false }
@@ -158,6 +171,16 @@ private fun TodayScreen(
         }
         if (!state.connected) {
             Text(state.problem ?: "Connecting…", color = MaterialTheme.colorScheme.error)
+        }
+
+        state.release?.let { release ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(state.updating ?: "Version ${release.versionName} is ready.", Modifier.weight(1f))
+                if (state.updating == null) OutlinedButton(onClick = model::updateApp) { Text("Update") }
+            }
+            state.updateProblem?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
         }
 
         for ((group, trackers) in state.trackers.groupBy { it.group }) {
@@ -460,6 +483,11 @@ private fun SettingsScreen(state: UiState, model: AppModel, onDone: () -> Unit) 
             }) { Text("Export the last 30 days to files") }
             if (exportStatus.isNotEmpty()) Text(exportStatus, style = MaterialTheme.typography.bodySmall)
         }
+        Text(
+            "Version ${model.version}. New versions come from the hub, and install themselves while the app is closed.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 12.dp),
+        )
     }
 }
 

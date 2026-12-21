@@ -9,8 +9,9 @@ android {
         applicationId = "dev.bryandebaun.visomega.tv"
         minSdk = 28
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.0.1"
+        val versionNumber: Int by rootProject.extra
+        versionCode = versionNumber
+        versionName = "0.1.$versionNumber"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

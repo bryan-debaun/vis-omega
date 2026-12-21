@@ -38,21 +38,24 @@ class TvSettings(context: Context) {
  * Follows the hub only while the screensaver is showing: today's status as it changes, and a
  * fresh card and batch of insults after each change and every few minutes. Reconnects if it drops.
  */
-class HubFeed(context: Context, private val onCard: (Card) -> Unit) {
+class HubFeed(private val context: Context, private val byHand: Boolean = false, private val onCard: (Card) -> Unit) {
     private val settings = TvSettings(context.applicationContext)
     private var scope: CoroutineScope? = null
 
     fun start() {
-        stop()
+        scope?.cancel()
+        TvUpdate.shown()
         onCard(settings.lastCard)
         if (settings.token.isEmpty()) return
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { this.scope = it }
         scope.launch { follow() }
+        scope.launch { TvUpdate(context).run(Hub(settings.address, settings.token), byHand) }
     }
 
     fun stop() {
         scope?.cancel()
         scope = null
+        TvUpdate.hidden(context)
     }
 
     private suspend fun CoroutineScope.follow() {

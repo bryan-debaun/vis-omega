@@ -37,7 +37,7 @@ class PreviewActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val scene = SceneView(this)
-        feed = HubFeed(this) { scene.card = it }
+        feed = HubFeed(this, byHand = true) { scene.card = it }
         setContentView(scene)
     }
 

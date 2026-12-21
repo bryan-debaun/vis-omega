@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.connectrpc.Code
 import com.connectrpc.ConnectException
+import dev.bryandebaun.visomega.v1.AppRelease
 import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.ReadMealResponse
@@ -42,6 +43,11 @@ data class UiState(
     val foods: List<Food>? = null,
     val foodsProblem: String? = null,
     val foodSaving: Boolean = false,
+    /** A newer version on the hub. */
+    val release: AppRelease? = null,
+    /** What the update is doing, or null. */
+    val updating: String? = null,
+    val updateProblem: String? = null,
 )
 
 /** The photo being turned into calories. */
@@ -70,8 +76,44 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private var watching: Job? = null
     private var mealJob: Job? = null
 
+    private val updater = Updater(app, "phone")
+    val version: String get() = updater.versionName
+
     init {
         if (settings.configured) watch()
+        viewModelScope.launch {
+            Updater.problems.collect { problem ->
+                if (problem != null) _state.update { it.copy(updating = null, updateProblem = problem) }
+            }
+        }
+    }
+
+    /** Looks for a new version. Says nothing if it can't: the rest of the screen shows a lost hub. */
+    fun checkForUpdate() {
+        viewModelScope.launch {
+            val release = runCatching { updater.newer(settings.hub()) }.getOrNull()
+            _state.update { it.copy(release = release) }
+        }
+    }
+
+    /** Installs the new version now. It closes the app when it works. */
+    fun updateApp() {
+        val release = _state.value.release ?: return
+        if (_state.value.updating != null) return
+        _state.update { it.copy(updating = "Downloading…", updateProblem = null) }
+        viewModelScope.launch {
+            try {
+                updater.download(settings.hub(), release) { percent ->
+                    _state.update { it.copy(updating = "Downloading, $percent%") }
+                }
+                _state.update { it.copy(updating = "Installing. The app closes when it's done.") }
+                updater.install(ask = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(updating = null, updateProblem = describe(e)) }
+            }
+        }
     }
 
     /** Follows today's status, reconnecting a few seconds after the connection drops. */

@@ -9,6 +9,7 @@ import com.connectrpc.okhttp.ConnectOkHttpClient
 import com.connectrpc.protocols.NetworkProtocol
 import com.google.protobuf.ByteString
 import com.google.protobuf.timestamp
+import dev.bryandebaun.visomega.v1.AppRelease
 import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.HubServiceClient
@@ -17,6 +18,7 @@ import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
 import dev.bryandebaun.visomega.v1.archiveHealthRequest
 import dev.bryandebaun.visomega.v1.entry
+import dev.bryandebaun.visomega.v1.getAppReleaseRequest
 import dev.bryandebaun.visomega.v1.getCardRequest
 import dev.bryandebaun.visomega.v1.getQuipsRequest
 import dev.bryandebaun.visomega.v1.healthRecord
@@ -27,13 +29,19 @@ import dev.bryandebaun.visomega.v1.readMealRequest
 import dev.bryandebaun.visomega.v1.removeFoodRequest
 import dev.bryandebaun.visomega.v1.saveFoodRequest
 import dev.bryandebaun.visomega.v1.watchTodayRequest
+import java.io.IOException
+import java.io.OutputStream
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /** An entry to send to the hub, before it becomes a protobuf message. */
 data class Draft(
@@ -63,18 +71,18 @@ data class RawRecord(
 
 /** The hub's calls, over the Connect protocol on its HTTP/1.1 port. */
 class Hub(address: String, token: String) {
+    private val host = address.trim().trimEnd('/')
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        // The hub sends today's status at least once a minute, so wait a bit longer.
+        .readTimeout(90, TimeUnit.SECONDS)
+        .build()
     private val headers = mapOf("authorization" to listOf("Bearer $token"))
     private val client = HubServiceClient(
         ProtocolClient(
-            ConnectOkHttpClient(
-                OkHttpClient.Builder()
-                    .connectTimeout(5, TimeUnit.SECONDS)
-                    // The hub sends today's status at least once a minute, so wait a bit longer.
-                    .readTimeout(90, TimeUnit.SECONDS)
-                    .build(),
-            ),
+            ConnectOkHttpClient(http),
             ProtocolClientConfig(
-                host = address.trim().trimEnd('/'),
+                host = host,
                 serializationStrategy = GoogleJavaLiteProtobufStrategy(),
                 networkProtocol = NetworkProtocol.CONNECT,
                 // Connect's default deadline would cut WatchToday after 10 quiet seconds. A stream
@@ -167,6 +175,33 @@ class Hub(address: String, token: String) {
             this.deletedIds += deletedIds
         }
         return client.archiveHealth(request, headers).getOrThrow().added
+    }
+
+    /** The newest version of an app on the hub, or null if none was published. */
+    suspend fun release(app: String): AppRelease? {
+        val response = client.getAppRelease(getAppReleaseRequest { this.app = app }, headers).getOrThrow()
+        return if (response.hasRelease()) response.release else null
+    }
+
+    /** Copies a file from the hub into [out], saying how many bytes it has so far. */
+    suspend fun download(path: String, out: OutputStream, onBytes: (Long) -> Unit) = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(host + path)
+        for ((name, values) in headers) for (value in values) request.header(name, value)
+        http.newCall(request.build()).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("The hub answered ${response.code} for the download.")
+            val buffer = ByteArray(64 * 1024)
+            var total = 0L
+            response.body.byteStream().use { input ->
+                while (true) {
+                    ensureActive()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    out.write(buffer, 0, count)
+                    total += count
+                    onBytes(total)
+                }
+            }
+        }
     }
 
     private fun time(at: Instant) = timestamp {
