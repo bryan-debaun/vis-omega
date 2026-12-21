@@ -9,6 +9,7 @@ import com.connectrpc.okhttp.ConnectOkHttpClient
 import com.connectrpc.protocols.NetworkProtocol
 import com.google.protobuf.ByteString
 import com.google.protobuf.timestamp
+import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.HubServiceClient
 import dev.bryandebaun.visomega.v1.ReadMealResponse
@@ -19,9 +20,12 @@ import dev.bryandebaun.visomega.v1.entry
 import dev.bryandebaun.visomega.v1.getCardRequest
 import dev.bryandebaun.visomega.v1.getQuipsRequest
 import dev.bryandebaun.visomega.v1.healthRecord
+import dev.bryandebaun.visomega.v1.listFoodsRequest
 import dev.bryandebaun.visomega.v1.listTrackersRequest
 import dev.bryandebaun.visomega.v1.logEntryRequest
 import dev.bryandebaun.visomega.v1.readMealRequest
+import dev.bryandebaun.visomega.v1.removeFoodRequest
+import dev.bryandebaun.visomega.v1.saveFoodRequest
 import dev.bryandebaun.visomega.v1.watchTodayRequest
 import java.time.Instant
 import java.util.UUID
@@ -41,6 +45,10 @@ data class Draft(
     val source: String,
     /** Which kind of workout, such as "running". Empty if there is none. */
     val activity: String = "",
+    /** The food on the hub's list that this was. Empty if it was only numbers. */
+    val foodId: String = "",
+    /** How many of that food. [value] is already multiplied by it. */
+    val servings: Double = 0.0,
 )
 
 /** One Health Connect record, ready for the hub's archive. */
@@ -96,6 +104,8 @@ class Hub(address: String, token: String) {
                 value = draft.value
                 source = draft.source
                 activity = draft.activity
+                foodId = draft.foodId
+                servings = draft.servings
                 occurredAt = time(draft.at)
             }
         }
@@ -127,6 +137,17 @@ class Hub(address: String, token: String) {
             this.note = note
         }
         return client.readMeal(request, headers).getOrThrow()
+    }
+
+    /** Foods logged before, the most recently eaten first. */
+    suspend fun foods(): List<Food> = client.listFoods(listFoodsRequest {}, headers).getOrThrow().foodsList
+
+    /** Remembers a food, or corrects the one with its id. Returns the one now on the list. */
+    suspend fun saveFood(food: Food): Food =
+        client.saveFood(saveFoodRequest { this.food = food }, headers).getOrThrow().food
+
+    suspend fun removeFood(id: String) {
+        client.removeFood(removeFoodRequest { this.id = id }, headers).getOrThrow()
     }
 
     /** Keeps raw health records on the hub. Returns how many it did not have yet. */

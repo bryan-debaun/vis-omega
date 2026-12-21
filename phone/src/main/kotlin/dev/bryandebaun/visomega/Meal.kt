@@ -134,28 +134,29 @@ fun MealScreen(state: UiState, model: AppModel, onDone: () -> Unit) {
                 Text("No meal found", style = MaterialTheme.typography.titleMedium)
                 Text(result.basis)
             } else {
-                Result(result, meal.id, saving = meal.saving) { calories, protein ->
-                    model.saveMeal(calories, protein, onSaved = close)
+                Result(result, meal.id, saving = meal.saving) { name, calories, protein ->
+                    model.saveMeal(name, calories, protein, onSaved = close)
                 }
             }
         }
         TextButton(onClick = close) { Text("Cancel") }
         Text(
-            "The hub sends the photo and note to Anthropic to be read. The hub keeps only the numbers you log.",
+            "The hub sends the photo and note to Anthropic to be read. The hub keeps only the name and numbers you log.",
             style = MaterialTheme.typography.bodySmall,
         )
     }
 }
 
 @Composable
-private fun Result(result: ReadMealResponse, id: String, saving: Boolean, onSave: (Double, Double?) -> Unit) {
+private fun Result(result: ReadMealResponse, id: String, saving: Boolean, onSave: (String, Double, Double?) -> Unit) {
     val label = result.kind == MealKind.MEAL_KIND_LABEL
     // Keyed by the reading, so reading again replaces what was typed.
+    var name by remember(id) { mutableStateOf(result.name.take(Foods.MAX_NAME)) }
     var servings by remember(id) { mutableStateOf(number(result.servings)) }
     var calories by remember(id) { mutableStateOf(Meals.total(result.calories, result.servings).toString()) }
     var protein by remember(id) { mutableStateOf(Meals.total(result.proteinG, result.servings).toString()) }
 
-    Text(result.name, style = MaterialTheme.typography.titleMedium)
+    NameField("Name", name) { name = it }
     Text(
         if (label) {
             "From the label: ${result.calories} kcal and ${result.proteinG} g protein a serving."
@@ -176,13 +177,13 @@ private fun Result(result: ReadMealResponse, id: String, saving: Boolean, onSave
     NumberField("Calories (kcal)", calories) { calories = it }
     NumberField("Protein (g)", protein) { protein = it }
     val kcal = calories.toDoubleOrNull()?.takeIf(Entries::usable)
-    Button(enabled = kcal != null && !saving, onClick = {
-        kcal?.let { onSave(it, protein.toDoubleOrNull()?.takeIf(Entries::usable)) }
+    Button(enabled = kcal != null && name.isNotBlank() && !saving, onClick = {
+        kcal?.let { onSave(name.trim(), it, protein.toDoubleOrNull()?.takeIf(Entries::usable)) }
     }) { Text("Log it") }
 }
 
 @Composable
-private fun NumberField(label: String, value: String, onChange: (String) -> Unit) = OutlinedTextField(
+internal fun NumberField(label: String, value: String, onChange: (String) -> Unit) = OutlinedTextField(
     value = value,
     onValueChange = onChange,
     label = { Text(label) },

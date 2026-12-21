@@ -16,7 +16,7 @@ import { type Meal, MealError, type MealReader } from './meal.ts';
 import type { Profile } from './profile.ts';
 import type { Heckler } from './quips.ts';
 import { localDate, type State } from './status.ts';
-import { type Entry, ReplaceError, type Store } from './store.ts';
+import { ReplaceError, type Store, type StoredEntry } from './store.ts';
 
 export type Deps = {
   /** Read fresh on every call, because the files can change while the hub runs. */
@@ -40,6 +40,7 @@ const RESEND_MS = 60_000;
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const MAX_NOTE = 500;
+const MAX_FOOD_NAME = 80;
 const MAX_ARCHIVE = 1000;
 
 const KINDS: Record<Meal['kind'], MealKind> = {
@@ -58,7 +59,7 @@ const STATES: Record<State, TrackerState> = {
 
 const invalid = (message: string) => new ConnectError(message, Code.InvalidArgument);
 
-const toMessage = (e: Entry): EntryMessage =>
+const toMessage = (e: StoredEntry): EntryMessage =>
   create(EntrySchema, { ...e, occurredAt: timestampFromDate(e.occurredAt) });
 
 function checkUuid(id: string, name: string): string {
@@ -177,7 +178,7 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
 
     async logEntry({ entry, replaces }) {
       if (!entry) throw invalid('entry is missing');
-      const { trackerId, metricId, value, source, activity } = entry;
+      const { trackerId, metricId, value, source, activity, servings } = entry;
       const id = checkUuid(entry.id, 'entry.id');
       findMetric(trackerId, metricId);
       if (!Number.isFinite(value) || value <= 0) throw invalid('entry.value must be above zero');
@@ -188,13 +189,24 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
         }
         if (!ACTIVITY.test(activity)) throw invalid('entry.activity must be a lowercase name');
       }
+      const foodId = entry.foodId === '' ? '' : checkUuid(entry.foodId, 'entry.food_id');
+      if (foodId !== '') {
+        if (!Number.isFinite(servings) || servings <= 0) {
+          throw invalid('entry.servings must be above zero');
+        }
+        if (!(await store.hasFood(foodId))) throw invalid('there is no such food');
+      }
       const occurredAt = entry.occurredAt ? timestampDate(entry.occurredAt) : now();
       if (Number.isNaN(occurredAt.getTime())) throw invalid('entry.occurred_at is not a time');
       const date = localDate(occurredAt, timeZone);
       if (date > today()) throw invalid('entry.occurred_at is in the future');
       const replaced = replaces === undefined ? undefined : checkUuid(replaces, 'replaces');
       const stored = await changing(
-        store.add({ id, trackerId, metricId, value, occurredAt, source, activity }, date, replaced),
+        store.add(
+          { id, trackerId, metricId, value, occurredAt, source, activity, foodId, servings },
+          date,
+          replaced,
+        ),
       );
       return { entry: toMessage(stored) };
     },
@@ -271,6 +283,34 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
         facts: facts(readings, profile, to),
         windowDays: WINDOW_DAYS,
       };
+    },
+
+    async listFoods() {
+      return { foods: await store.foods() };
+    },
+
+    async saveFood({ food }) {
+      if (!food) throw invalid('food is missing');
+      const { calories, proteinG } = food;
+      const id = checkUuid(food.id, 'food.id');
+      const name = food.name.trim();
+      // The messages leave the name out, because errors can end up in a log.
+      if (!name || name.length > MAX_FOOD_NAME) {
+        throw invalid(`food.name must be 1 to ${MAX_FOOD_NAME} characters`);
+      }
+      if (!Number.isFinite(calories) || calories <= 0) {
+        throw invalid('food.calories must be above zero');
+      }
+      if (!Number.isFinite(proteinG) || proteinG < 0) {
+        throw invalid('food.protein_g must be zero or more');
+      }
+      // Announced, because today's entries show the name.
+      return { food: await changing(store.saveFood({ id, name, calories, proteinG })) };
+    },
+
+    async removeFood({ id }) {
+      await store.removeFood(checkUuid(id, 'id'));
+      return {};
     },
 
     async archiveHealth({ type, records, deletedIds }) {

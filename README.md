@@ -98,13 +98,22 @@ Labels are copied as printed. A plate is an estimate, shown with a range.
 
 This is off until `ANTHROPIC_API_KEY` is set in `.env`; run `docker compose up -d hub` after
 adding it. **It is the only thing that sends data outside your network:** the photo, without its
-location or other metadata, and your note go to Anthropic's API. The hub keeps only the numbers
-you log, plus what each read cost:
+location or other metadata, and your note go to Anthropic's API. The hub keeps only the name and
+numbers you log, plus what each read cost:
 
 ```sh
 docker compose exec -T db psql -U hub -d hub -c "select date_trunc('month', read_at)::date as month,
   model, count(*), sum(input_tokens) as input, sum(output_tokens) as output from meal_reads group by 1, 2"
 ```
+
+## Log a food again
+
+Every food logged from a photo, or typed in under **Log** with a name, goes on a list. Tap **Again**
+on the Food card, pick one, and choose how many: 1 is what you logged the first time. It logs the
+same calories and protein without a photo or an API key.
+
+Foods can be renamed, corrected and removed there. Days already logged keep their numbers. The names
+are in the hub's `foods` table and its backups, and nowhere else.
 
 ## Work on it
 

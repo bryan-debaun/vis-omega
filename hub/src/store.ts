@@ -15,7 +15,13 @@ export type Entry = {
   source: string;
   /** Empty when it was not given. */
   activity: string;
+  /** Empty when it was only numbers. */
+  foodId: string;
+  servings: number;
 };
+/** An entry read back, with its food's name as it is now. */
+export type StoredEntry = Entry & { foodName: string };
+export type Food = { id: string; name: string; calories: number; proteinG: number };
 export type HealthRecord = {
   id: string;
   source: string;
@@ -32,7 +38,10 @@ type MetricRow = { tracker_id: string; metric_id: string; value: number };
 export class ReplaceError extends Error {}
 
 const ENTRY = `id, tracker_id as "trackerId", metric_id as "metricId", value,
-  occurred_at as "occurredAt", source, coalesce(activity, '') as activity`;
+  occurred_at as "occurredAt", source, coalesce(activity, '') as activity,
+  coalesce(food_id::text, '') as "foodId", coalesce(servings, 0) as servings,
+  coalesce((select name from foods where foods.id = food_id), '') as "foodName"`;
+const FOOD = 'id, name, calories, protein as "proteinG"';
 
 export async function migrate(pool: pg.Pool): Promise<void> {
   const dir = new URL('../migrations/', import.meta.url);
@@ -65,7 +74,7 @@ export class Store {
   }
 
   /** Records an entry once. Sending the same id again returns what was stored the first time. */
-  async add(entry: Entry, date: string, replaces?: string): Promise<Entry> {
+  async add(entry: Entry, date: string, replaces?: string): Promise<StoredEntry> {
     if (replaces !== undefined) {
       const old = await this.#pool.query(
         `select 1 from entries
@@ -76,8 +85,9 @@ export class Store {
     }
     await this.#insert(
       `insert into entries
-         (id, tracker_id, metric_id, value, occurred_at, local_date, source, replaces, activity)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (id) do nothing`,
+         (id, tracker_id, metric_id, value, occurred_at, local_date, source, replaces, activity,
+          food_id, servings)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) on conflict (id) do nothing`,
       [
         entry.id,
         entry.trackerId,
@@ -88,9 +98,11 @@ export class Store {
         entry.source,
         replaces ?? null,
         entry.activity || null,
+        entry.foodId || null,
+        entry.foodId ? entry.servings : null,
       ],
     );
-    const stored = await this.#pool.query<Entry>(
+    const stored = await this.#pool.query<StoredEntry>(
       `select ${ENTRY} from entries where id = $1 and value is not null`,
       [entry.id],
     );
@@ -147,8 +159,8 @@ export class Store {
     });
   }
 
-  async entriesOn(date: string): Promise<Entry[]> {
-    const result = await this.#pool.query<Entry>(
+  async entriesOn(date: string): Promise<StoredEntry[]> {
+    const result = await this.#pool.query<StoredEntry>(
       `select ${ENTRY} from live_entries where local_date = $1
        order by occurred_at desc, recorded_at desc`,
       [date],
@@ -199,6 +211,52 @@ export class Store {
     const best = new Map<string, number>();
     for (const p of points) best.set(p.date, Math.max(best.get(p.date) ?? -Infinity, p.value));
     return [...best].map(([date, value]) => ({ date, value }));
+  }
+
+  /** Foods to log again, the most recently eaten first. */
+  async foods(): Promise<Food[]> {
+    const result = await this.#pool.query<Food>(
+      `select ${FOOD} from foods where removed_at is null
+       order by coalesce(
+         (select max(occurred_at) from live_entries where food_id = foods.id), created_at) desc, id`,
+    );
+    return result.rows;
+  }
+
+  async hasFood(id: string): Promise<boolean> {
+    return (await this.#pool.query('select 1 from foods where id = $1', [id])).rowCount === 1;
+  }
+
+  /**
+   * Corrects the food with this id, or remembers a new one. A new one that matches a food on the
+   * list returns that one instead, so eating the same thing twice doesn't list it twice.
+   */
+  async saveFood({ id, name, calories, proteinG }: Food): Promise<Food> {
+    const values = [id, name, calories, proteinG];
+    const corrected = await this.#pool.query<Food>(
+      `update foods set name = $2, calories = $3, protein = $4 where id = $1 returning ${FOOD}`,
+      values,
+    );
+    if (corrected.rows[0]) return corrected.rows[0];
+    const same = await this.#pool.query<Food>(
+      `select ${FOOD} from foods where removed_at is null
+         and lower(name) = lower($1) and calories = $2 and protein = $3 limit 1`,
+      [name, calories, proteinG],
+    );
+    if (same.rows[0]) return same.rows[0];
+    await this.#pool.query(
+      `insert into foods (id, name, calories, protein) values ($1, $2, $3, $4)
+       on conflict (id) do nothing`,
+      values,
+    );
+    return { id, name, calories, proteinG };
+  }
+
+  async removeFood(id: string): Promise<void> {
+    await this.#pool.query(
+      'update foods set removed_at = coalesce(removed_at, clock_timestamp()) where id = $1',
+      [id],
+    );
   }
 
   /** Keeps what a photo cost to read, so the real price can be added up. */

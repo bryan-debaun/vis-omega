@@ -423,6 +423,81 @@ describe('reading a meal', () => {
   });
 });
 
+describe('foods to log again', () => {
+  const oats = { name: 'Oats and milk', calories: 310, proteinG: 14 };
+  const save = async (food: { id?: string; name: string; calories: number; proteinG: number }) => {
+    const saved = await hub.saveFood({ food: { id: randomUUID(), ...food } });
+    if (!saved.food) throw new Error('nothing came back');
+    return saved.food;
+  };
+  const eat = (foodId: string, servings: number, value: number, at = now) =>
+    hub.logEntry({
+      entry: {
+        id: randomUUID(),
+        trackerId: 'food',
+        metricId: 'calories',
+        value,
+        source: 'phone',
+        occurredAt: timestampFromDate(at),
+        foodId,
+        servings,
+      },
+    });
+  const names = async () => (await hub.listFoods({})).foods.map((f) => f.name);
+
+  it('shows on the day what was eaten, and how much', async () => {
+    const food = await save(oats);
+    await eat(food.id, 0.5, 155);
+    const { entries } = await today();
+    expect(entries).toMatchObject([{ foodName: 'Oats and milk', servings: 0.5, value: 155 }]);
+    expect((await statusOf('food'))?.values).toEqual({ calories: 155 });
+  });
+
+  it('lists the most recently eaten first', async () => {
+    const first = await save(oats);
+    await save({ name: 'Eggs', calories: 140, proteinG: 12 });
+    now = new Date(Date.now() + 60_000);
+    await eat(first.id, 1, 310);
+    expect(await names()).toEqual(['Oats and milk', 'Eggs']);
+  });
+
+  it('corrects what is logged next, and leaves logged days alone', async () => {
+    const food = await save(oats);
+    await eat(food.id, 1, 310);
+    await save({ id: food.id, name: 'Porridge', calories: 350, proteinG: 15 });
+    expect((await hub.listFoods({})).foods).toMatchObject([{ name: 'Porridge', calories: 350 }]);
+    expect((await today()).entries).toMatchObject([{ foodName: 'Porridge', value: 310 }]);
+  });
+
+  it('lists the same food once, but keeps one with other numbers apart', async () => {
+    const food = await save(oats);
+    expect((await save({ ...oats, name: ' oats and MILK ' })).id).toBe(food.id);
+    await save({ ...oats, calories: 400 });
+    expect(await names()).toHaveLength(2);
+  });
+
+  it('removes a food from the list but not from the day', async () => {
+    const food = await save(oats);
+    await eat(food.id, 1, 310);
+    await hub.removeFood({ id: food.id });
+    await hub.removeFood({ id: food.id });
+    expect(await names()).toEqual([]);
+    expect((await today()).entries).toMatchObject([{ foodName: 'Oats and milk' }]);
+  });
+
+  it('refuses what it could not log again', async () => {
+    const bad = [
+      { ...oats, name: '  ' },
+      { ...oats, name: 'x'.repeat(81) },
+      { ...oats, calories: 0 },
+      { ...oats, proteinG: -1 },
+    ];
+    for (const food of bad) expect(await codeOf(save(food))).toBe('InvalidArgument');
+    expect(await codeOf(eat(randomUUID(), 1, 100))).toBe('InvalidArgument');
+    expect(await codeOf(eat((await save(oats)).id, 0, 100))).toBe('InvalidArgument');
+  });
+});
+
 describe('the health archive', () => {
   const at = timestampFromDate(new Date('2026-12-20T12:00:00Z'));
   const later = timestampFromDate(new Date('2026-12-20T13:00:00Z'));

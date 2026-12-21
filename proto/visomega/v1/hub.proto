@@ -21,6 +21,12 @@ service HubService {
   rpc GetCard(GetCardRequest) returns (GetCardResponse);
   // Estimates the calories in a photo. Sends it to Anthropic's API; logs nothing. Can take a minute.
   rpc ReadMeal(ReadMealRequest) returns (ReadMealResponse);
+  // Foods logged before, the most recently eaten first.
+  rpc ListFoods(ListFoodsRequest) returns (ListFoodsResponse);
+  // Remembers a food, or corrects one. Days already logged keep their numbers. Safe to retry.
+  rpc SaveFood(SaveFoodRequest) returns (SaveFoodResponse);
+  // Takes a food off the list. Days already logged keep it.
+  rpc RemoveFood(RemoveFoodRequest) returns (RemoveFoodResponse);
   // Keeps raw Health Connect records for later. They don't affect trackers. Safe to retry.
   rpc ArchiveHealth(ArchiveHealthRequest) returns (ArchiveHealthResponse);
 }
@@ -69,6 +75,12 @@ message Entry {
   // Which kind of workout it was, such as "running". Only for trackers with activities, and may be
   // one the tracker does not list, because watches know more kinds. Empty if unknown.
   string activity = 7;
+  // The food it was, from SaveFood. Empty when only numbers were logged.
+  string food_id = 8;
+  // How many of that food, such as 0.5 or 2. value is already multiplied by it.
+  double servings = 9;
+  // The food's name now. Filled in by the hub, and ignored when sent.
+  string food_name = 10;
 }
 
 enum TrackerState {
@@ -224,6 +236,38 @@ message ReadMealResponse {
   // The portions and ingredients assumed.
   string basis = 8;
 }
+
+message Food {
+  // A UUID made by the device that saved it.
+  string id = 1;
+  // 80 characters at most.
+  string name = 2;
+  // For one: whatever was logged the first time, such as a bowl or two eggs.
+  double calories = 3;
+  double protein_g = 4;
+}
+
+message ListFoodsRequest {}
+
+message ListFoodsResponse {
+  repeated Food foods = 1;
+}
+
+message SaveFoodRequest {
+  // An id the hub knows corrects that food.
+  Food food = 1;
+}
+
+message SaveFoodResponse {
+  // Has another id than the one sent if the same food was already on the list.
+  Food food = 1;
+}
+
+message RemoveFoodRequest {
+  string id = 1;
+}
+
+message RemoveFoodResponse {}
 
 message HealthRecord {
   // Health Connect's id for the record.
