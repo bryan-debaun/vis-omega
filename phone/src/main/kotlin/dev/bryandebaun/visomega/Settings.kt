@@ -3,6 +3,9 @@ package dev.bryandebaun.visomega
 import android.content.Context
 import java.time.Instant
 
+/** How far a first copy got: the bookmark to keep once it is done, and the last record's start. */
+data class ArchiveCopy(val token: String, val reached: Instant)
+
 /** Where the hub is and the token it wants. Kept in app storage, which is not backed up. */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("hub", Context.MODE_PRIVATE)
@@ -55,7 +58,23 @@ class Settings(context: Context) {
     fun archiveToken(type: String, allHistory: Boolean): String? = prefs.getString(archiveKey(type, allHistory), null)
 
     fun setArchiveToken(type: String, allHistory: Boolean, token: String) =
-        prefs.edit().putString(archiveKey(type, allHistory), token).apply()
+        prefs.edit()
+            .putString(archiveKey(type, allHistory), token)
+            .remove("${archiveKey(type, allHistory)}.copyToken")
+            .remove("${archiveKey(type, allHistory)}.copyReached")
+            .apply()
+
+    /** A first copy of one type that has not finished, or null. */
+    fun archiveCopy(type: String, allHistory: Boolean): ArchiveCopy? {
+        val key = archiveKey(type, allHistory)
+        val token = prefs.getString("$key.copyToken", null) ?: return null
+        return ArchiveCopy(token, Instant.ofEpochMilli(prefs.getLong("$key.copyReached", 0)))
+    }
+
+    fun setArchiveCopy(type: String, allHistory: Boolean, copy: ArchiveCopy) {
+        val key = archiveKey(type, allHistory)
+        prefs.edit().putString("$key.copyToken", copy.token).putLong("$key.copyReached", copy.reached.toEpochMilli()).apply()
+    }
 
     private fun archiveKey(type: String, allHistory: Boolean) = "archive.$type" + if (allHistory) ".all" else ""
 

@@ -23,8 +23,10 @@ import kotlinx.coroutines.sync.withLock
  * Copies every Health Connect record to the hub in full, for uses nobody has thought of yet.
  * [HealthSync] makes the few numbers the trackers need; this keeps everything else.
  *
- * Each type has its own bookmark, so allowing a new one later fetches only that type. The hub
- * records a version once, so a copy that stops halfway simply starts that type again.
+ * Each type has its own bookmark, so allowing a new one later fetches only that type. Android stops
+ * background work after about 10 minutes and a year of heart rate takes longer, so a first copy
+ * notes how far it got and the next run carries on. The hub records a version once, so reading a
+ * few records twice does no harm.
  */
 class HealthArchive(private val client: HealthConnectClient, private val hub: Hub, private val settings: Settings) {
     private var sent = 0
@@ -36,18 +38,30 @@ class HealthArchive(private val client: HealthConnectClient, private val hub: Hu
     }
 
     private suspend fun copyAll(type: KClass<out Record>, allHistory: Boolean) {
-        // Taken before reading, so nothing written during the read is missed next time.
-        val fresh = client.getChangesToken(ChangesTokenRequest(setOf(type)))
+        val name = name(type)
+        val started = settings.archiveCopy(name, allHistory)
+        // Taken before the first read, so nothing written during the copy is missed after it.
+        val token = started?.token ?: client.getChangesToken(ChangesTokenRequest(setOf(type)))
+        val from = started?.reached ?: Instant.EPOCH
+        if (started != null) Log.i(TAG, "archive: $name carries on from $from")
         var page: String? = null
         do {
             // Without permission for history, Health Connect returns only its last 30 days.
             val response = client.readRecords(
-                ReadRecordsRequest(type, TimeRangeFilter.after(Instant.EPOCH), pageSize = PAGE, pageToken = page),
+                ReadRecordsRequest(
+                    type,
+                    TimeRangeFilter.after(from),
+                    ascendingOrder = true,
+                    pageSize = PAGE,
+                    pageToken = page,
+                ),
             )
-            send(name(type), response.records.map(::raw), emptyList())
+            val records = response.records.map(::raw)
+            send(name, records, emptyList())
+            records.lastOrNull()?.let { settings.setArchiveCopy(name, allHistory, ArchiveCopy(token, it.start)) }
             page = response.pageToken?.takeIf { it.isNotEmpty() }
         } while (page != null)
-        settings.setArchiveToken(name(type), allHistory, fresh)
+        settings.setArchiveToken(name, allHistory, token)
     }
 
     /** False if the bookmark is too old, and everything has to be read again. */
@@ -89,7 +103,6 @@ class HealthArchive(private val client: HealthConnectClient, private val hub: Hu
             ExerciseSessionRecord::class,
             SleepSessionRecord::class,
             WeightRecord::class,
-            HeartRateRecord::class,
             RestingHeartRateRecord::class,
             HeartRateVariabilityRmssdRecord::class,
             Vo2MaxRecord::class,
@@ -117,6 +130,8 @@ class HealthArchive(private val client: HealthConnectClient, private val hub: Hu
             HeightRecord::class,
             NutritionRecord::class,
             HydrationRecord::class,
+            // Last, because it is by far the biggest and would hold up the rest.
+            HeartRateRecord::class,
         )
 
         /** What to ask for. The archive takes whatever is allowed and skips the rest. */
