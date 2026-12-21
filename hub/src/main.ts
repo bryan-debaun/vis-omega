@@ -1,6 +1,6 @@
 import pg from 'pg';
 import { watchConfig } from './config.ts';
-import { readDaily } from './daily.ts';
+import { readAmounts } from './daily.ts';
 import { anthropicMeals } from './meal.ts';
 import { readProfile } from './profile.ts';
 import { Heckler } from './quips.ts';
@@ -17,7 +17,8 @@ const profile = readProfile(process.env);
 const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
 
 const config = watchConfig();
-const daily = readDaily(process.env, config.current);
+const daily = readAmounts(process.env, 'HUB_DAILY', config.current);
+const targets = readAmounts(process.env, 'HUB_TARGETS', config.current);
 const pool = new pg.Pool();
 pool.on('error', (error) => console.error('database connection lost:', error.message));
 await migrate(pool);
@@ -29,6 +30,7 @@ const server = await startServer({
   timeZone,
   now: () => new Date(),
   daily,
+  targets,
   ...(profile ? { profile } : {}),
   ...(apiKey ? { meals: anthropicMeals(apiKey) } : {}),
   token,
@@ -41,6 +43,7 @@ console.log(
   profile ? 'profile set: comparisons on' : 'no profile in .env: only the step comparison',
 );
 if (daily.size > 0) console.log(`counted every day: ${[...daily.keys()].join(', ')}`);
+if (targets.size > 0) console.log(`daily targets: ${[...targets.keys()].join(', ')}`);
 console.log(apiKey ? 'meal photos on' : 'no ANTHROPIC_API_KEY in .env: meal photos off');
 
 let stopping = false;

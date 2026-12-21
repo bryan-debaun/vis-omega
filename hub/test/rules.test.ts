@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { facts, type Readings, ratings } from '../src/card.ts';
 import { CONFIG_DIR, checkConfig, loadConfig, type Tracker, watchConfig } from '../src/config.ts';
-import { readDaily } from '../src/daily.ts';
+import { readAmounts } from '../src/daily.ts';
 import { tidy } from '../src/meal.ts';
 import { OVERNIGHT_HRV, percentileOf } from '../src/norms.ts';
 import { ageOn, type Profile, readProfile } from '../src/profile.ts';
@@ -176,7 +176,7 @@ describe('ratings', () => {
     const of = (group: string) => groups.find((g) => g.group === group)?.rating;
     expect(of('Strength')).toBe(50); // daily, 7 of 14 days
     expect(of('Engine')).toBe(50); // a workout every other day is full marks; no steps
-    expect(of('Body and fuel')).toBe(50); // weekly weigh-ins in full; no water
+    expect(of('Body and fuel')).toBe(50); // weekly weigh-ins in full; no food
     expect(of('Mind')).toBe(0);
   });
 
@@ -193,6 +193,16 @@ describe('ratings', () => {
     expect(ratings([...config.trackers, extra], logged)).toEqual(ratings(config.trackers, logged));
   });
 
+  it('scores a target next to its tracker, and does not score water', () => {
+    const fuel = (days: number) =>
+      ratings(config.trackers, ids(['weight', 2], ['food', 14], ['water', 14]), [
+        { trackerId: 'food', days },
+      ]).groups.find((g) => g.group === 'Body and fuel')?.rating;
+    expect(fuel(14)).toBe(99);
+    expect(fuel(7)).toBe(83); // (1 + 1 + 0.5) / 3
+    expect(fuel(0)).toBe(66);
+  });
+
   it('gives each group the same weight in the overall', () => {
     const all = ids(...config.trackers.map((t): [string, number] => [t.id, 14]));
     expect(ratings(config.trackers, all).overall).toBe(99);
@@ -200,8 +210,8 @@ describe('ratings', () => {
   });
 });
 
-describe('HUB_DAILY', () => {
-  const read = (HUB_DAILY?: string) => [...readDaily({ HUB_DAILY }, config)];
+describe('HUB_DAILY and HUB_TARGETS', () => {
+  const read = (HUB_DAILY?: string) => [...readAmounts({ HUB_DAILY }, 'HUB_DAILY', config)];
 
   it('reads amounts, and is optional', () => {
     expect(read()).toEqual([]);
@@ -215,6 +225,9 @@ describe('HUB_DAILY', () => {
   it('names a mistake', () => {
     expect(() => read('water.cups=9')).toThrow('there is no metric "water.cups"');
     expect(() => read('water.volume=lots')).toThrow('water.volume needs an amount above zero');
+    expect(() => readAmounts({ HUB_TARGETS: 'food.carbs=9' }, 'HUB_TARGETS', config)).toThrow(
+      'HUB_TARGETS: there is no metric "food.carbs"',
+    );
   });
 });
 

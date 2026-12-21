@@ -50,8 +50,10 @@ is wrong, the hub keeps the last good version and says what in its log
 - `activities` lists the kinds of workout to pick from when logging. Synced workouts bring their own
   kind, which may be one the list does not have. A run logged by hand and also synced from a watch
   counts twice, so log only what the watch missed.
-- `optional: true` keeps a tracker for its numbers only: it is never due or overdue, and is left
-  out of the ratings.
+- The least a day should add up to goes in `HUB_TARGETS` in `.env`, such as
+  `HUB_TARGETS=food.protein=100`. The days that reach it are scored with that tracker's group.
+- `optional: true` means a tracker is never due or overdue, and is left out of the ratings. Add
+  `rated: true` to score it anyway, without nagging.
 - `sets: true` on a metric logs it as sets and reps. Every set is its own entry.
 - `kind` is `sum` if entries add up over a day, or `latest` if the newest one is the value.
 - Insults can use `{days}`, `{tracker}` and any of the tracker's metric ids. Mark the ones
@@ -73,8 +75,10 @@ aren't kept yet: Android doesn't let an app read them in the background.
 `GetCard` gives the screens a scorecard for the last 14 days, today included:
 
 - **Ratings, 0 to 99.** These show how much of the window kept each tracker's cadence, averaged
-  over its group. Trackers marked `optional` are left out. A daily tracker logged on 7 of 14 days scores 50; a weekly one logged twice
-  scores 99. A tracker that has never been logged counts as 0. The overall rating averages the
+  over its group. A daily tracker logged on 7 of 14 days scores 50; a weekly one logged twice
+  scores 99. Trackers marked `optional` are left out unless they are `rated`. Body and fuel is the
+  average of weighing in weekly, logging food daily and, if you set one, reaching a protein target.
+  A tracker that has never been logged counts as 0. The overall rating averages the
   groups.
 - **Facts.** These compare your averages with published numbers for people your age and sex:
   resting heart rate, overnight HRV, steps and sleep. Each fact needs at least 3 days of

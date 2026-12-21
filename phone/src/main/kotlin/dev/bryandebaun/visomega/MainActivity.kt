@@ -209,7 +209,7 @@ private fun TrackerCard(
         else -> "…" to Color(0xFF9E9E9E)
     }
     val values = tracker.metricsList.mapNotNull { m ->
-        status?.valuesMap?.get(m.id)?.let { text.amount(m, it) }
+        text.today(m, status?.valuesMap?.get(m.id))
     }
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {

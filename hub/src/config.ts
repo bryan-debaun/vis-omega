@@ -15,8 +15,10 @@ export type Tracker = {
   everyDays: number;
   /** Which set of lines to use when it is overdue. Without one, it is never mocked. */
   quips?: string;
-  /** Kept for its numbers only: never due or overdue, and left out of the ratings. */
+  /** Never due or overdue, and left out of the ratings unless `rated`. */
   optional?: boolean;
+  /** Counts toward the ratings even though it is optional, so it scores without nagging. */
+  rated?: boolean;
   /** What to pick from when logging. Synced workouts may bring others. */
   activities?: string[];
   metrics: Metric[];
@@ -54,6 +56,9 @@ function problems({ trackers, quips }: Config): string[] {
     }
     if (t.optional !== undefined && typeof t.optional !== 'boolean') {
       found.push(`${t.id}: optional must be true or false`);
+    }
+    if (t.rated !== undefined && typeof t.rated !== 'boolean') {
+      found.push(`${t.id}: rated must be true or false`);
     }
     if (t.activities !== undefined) {
       const { activities } = t;

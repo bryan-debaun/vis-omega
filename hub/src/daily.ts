@@ -1,29 +1,38 @@
 import type { Config } from './config.ts';
 import type { Status } from './status.ts';
 
-/** Tracker to metric to amount: things done every day without logging them. Read from .env only. */
-export type Daily = ReadonlyMap<string, Readonly<Record<string, number>>>;
+/** Tracker to metric to amount. Read from .env only, because the amounts are personal. */
+export type Amounts = ReadonlyMap<string, Readonly<Record<string, number>>>;
+
+/** Things done every day without logging them. */
+export type Daily = Amounts;
+/** The least that a day should add up to. */
+export type Targets = Amounts;
 
 /**
- * Reads HUB_DAILY, such as "water.volume=100, music.minutes=30". A mistake stops the hub and says
+ * Reads HUB_DAILY or HUB_TARGETS, such as "water.volume=100, music.minutes=30". A mistake stops the hub and says
  * which item is wrong, but never echoes the amount.
  */
-export function readDaily(env: Record<string, string | undefined>, { trackers }: Config): Daily {
-  const daily = new Map<string, Record<string, number>>();
-  for (const item of (env.HUB_DAILY ?? '').split(',').map((s) => s.trim())) {
+export function readAmounts(
+  env: Record<string, string | undefined>,
+  name: 'HUB_DAILY' | 'HUB_TARGETS',
+  { trackers }: Config,
+): Amounts {
+  const amounts = new Map<string, Record<string, number>>();
+  for (const item of (env[name] ?? '').split(',').map((s) => s.trim())) {
     if (item === '') continue;
-    const [name = '', amount = ''] = item.split('=').map((s) => s.trim());
-    const [trackerId = '', metricId = ''] = name.split('.');
+    const [key = '', amount = ''] = item.split('=').map((s) => s.trim());
+    const [trackerId = '', metricId = ''] = key.split('.');
     const tracker = trackers.find((t) => t.id === trackerId);
     if (!tracker?.metrics.some((m) => m.id === metricId)) {
-      throw new Error(`HUB_DAILY: there is no metric "${name}"`);
+      throw new Error(`${name}: there is no metric "${key}"`);
     }
     if (!(Number(amount) > 0 && Number.isFinite(Number(amount)))) {
-      throw new Error(`HUB_DAILY: ${name} needs an amount above zero, like ${name}=100`);
+      throw new Error(`${name}: ${key} needs an amount above zero, like ${key}=100`);
     }
-    daily.set(trackerId, { ...daily.get(trackerId), [metricId]: Number(amount) });
+    amounts.set(trackerId, { ...amounts.get(trackerId), [metricId]: Number(amount) });
   }
-  return daily;
+  return amounts;
 }
 
 /** Counts daily amounts as done today, unless something was logged today: a real entry wins. */

@@ -27,6 +27,15 @@ class TrackerTextTest {
     }
 
     @Test
+    fun `a target is shown with the amount so far`() {
+        val protein = metric { id = "protein"; unit = "g"; target = 100.0 }
+        assertEquals("62.5 of 100 g", miles.today(protein, 62.5))
+        assertEquals("0 of 100 g", miles.today(protein, null))
+        assertEquals("5 km", km.today(distance, 5.0))
+        assertEquals(null, km.today(distance, null))
+    }
+
+    @Test
     fun `every set is its own amount`() {
         assertEquals(listOf(10.0, 10.0, 10.0), TrackerText.eachSet("3", "10"))
         assertEquals(listOf(25.0), TrackerText.eachSet("", "25"))

@@ -35,17 +35,24 @@ export type Fact = {
 /**
  * 0 to 99 for each group: how much of the window kept each tracker's cadence, averaged over the
  * group's trackers. A daily tracker logged on 7 of 14 days scores half; a weekly one logged twice
- * scores full. Optional trackers are left out. Overall is the average of the groups, so a big group does not outweigh the rest.
+ * scores full. A daily target counts as one more tracker, by the days that reached it. Optional
+ * trackers are left out unless they are `rated`. Overall is the average of the groups, so a big group does not outweigh the rest.
  */
 export function ratings(
   trackers: Tracker[],
   daysLogged: ReadonlyMap<string, number>,
+  targetDays: readonly { trackerId: string; days: number }[] = [],
 ): { overall: number; groups: GroupRating[] } {
   const shares = new Map<string, number[]>();
-  for (const t of trackers.filter((t) => !t.optional)) {
-    const expected = WINDOW_DAYS / t.everyDays;
-    const share = Math.min(1, (daysLogged.get(t.id) ?? 0) / expected);
-    shares.set(t.group, [...(shares.get(t.group) ?? []), share]);
+  const add = (group: string, share: number) =>
+    shares.set(group, [...(shares.get(group) ?? []), Math.min(1, share)]);
+  for (const t of trackers) {
+    if (!t.optional || t.rated) {
+      add(t.group, ((daysLogged.get(t.id) ?? 0) * t.everyDays) / WINDOW_DAYS);
+    }
+    for (const { days } of targetDays.filter((d) => d.trackerId === t.id)) {
+      add(t.group, days / WINDOW_DAYS);
+    }
   }
   const groups = [...shares].map(([group, s]) => ({ group, rating: Math.round(99 * mean(s)) }));
   const overall = groups.length === 0 ? 0 : Math.round(mean(groups.map((g) => g.rating)));
