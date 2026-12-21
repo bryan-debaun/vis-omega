@@ -167,6 +167,7 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
               id: m.id,
               unit: m.unit,
               target: deps.targets?.get(id)?.[m.id] ?? 0,
+              sets: m.sets ?? false,
               kind: m.kind === 'sum' ? MetricKind.SUM : MetricKind.LATEST,
             })),
           }),

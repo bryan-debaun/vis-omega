@@ -54,6 +54,7 @@ is wrong, the hub keeps the last good version and says what in its log
   `HUB_TARGETS=food.protein=100`. The days that reach it are scored with that tracker's group.
 - `optional: true` means a tracker is never due or overdue, and is left out of the ratings. Add
   `rated: true` to score it anyway, without nagging.
+- `sets: true` on a metric logs it as sets and reps. Every set is its own entry.
 - `kind` is `sum` if entries add up over a day, or `latest` if the newest one is the value.
 - Insults can use `{days}`, `{tracker}` and any of the tracker's metric ids. Mark the ones
   that swear, so they can be left out.

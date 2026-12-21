@@ -45,6 +45,8 @@ message Metric {
   MetricKind kind = 3;
   // The least a day should add up to, such as 100 g of protein. 0 when there is no target.
   double target = 4;
+  // Logged as sets and reps: every set is its own entry, so 3 sets of 10 is three entries of 10.
+  bool sets = 5;
 }
 
 enum MetricKind {
