@@ -83,6 +83,8 @@ beforeEach(async () => {
     heckler: new Heckler(() => source.current.quips),
     timeZone: 'America/Chicago',
     now: () => now,
+    // A made-up person, so the comparisons have someone to compare.
+    profile: { birthMonth: '1993-03', sex: 'male', country: 'US' },
     token: TOKEN,
     host: '127.0.0.1',
     port: 0,
@@ -258,4 +260,30 @@ it('gives history by day, with each source kept apart', async () => {
   const reps = { trackerId: 'pushups', metricId: 'reps', ...range };
   expect((await hub.getHistory(reps)).points).toMatchObject([{ date: '2026-12-19', value: 25 }]);
   expect(await codeOf(hub.getHistory({ ...reps, from: '2026-02-30' }))).toBe('InvalidArgument');
+});
+
+it('scores the last two weeks and compares with people like you', async () => {
+  for (const day of [0, 1, 2]) {
+    await log('resting_hr', 'bpm', 57, daysAgo(day), 'fitbit');
+    await log('steps', 'steps', 5000, daysAgo(day), 'fitbit');
+    // A second app counting the same walk must not double it.
+    await log('steps', 'steps', 3000, daysAgo(day), 'google-fit');
+  }
+  await log('workout', 'minutes', 30, daysAgo(20)); // Too long ago to count.
+  const card = await hub.getCard({});
+  expect(card.windowDays).toBe(14);
+  expect(card.restingBpm).toBe(57);
+  // Steps on 3 of 14 days; no workout in the window.
+  expect(card.groups.find((g) => g.group === 'Engine')?.rating).toBe(11);
+  expect(card.groups.map((g) => g.group)).toEqual([
+    'Engine',
+    'Strength',
+    'Body and fuel',
+    'Mind',
+    'Recovery',
+  ]);
+  expect(card.facts.map((f) => [f.trackerId, f.headline, f.text])).toEqual([
+    ['resting_hr', 'Top 15%', 'Your 57 bpm resting is lower than about 85% of them.'],
+    ['steps', '+5%', '5,000 steps a day against 4,774.'],
+  ]);
 });

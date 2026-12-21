@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { watchConfig } from './config.ts';
+import { readProfile } from './profile.ts';
 import { Heckler } from './quips.ts';
 import { startServer } from './server.ts';
 import { localDate } from './status.ts';
@@ -9,6 +10,7 @@ const token = process.env.HUB_TOKEN ?? '';
 if (token.length < 16) throw new Error('HUB_TOKEN must be at least 16 characters');
 const timeZone = process.env.HUB_TZ || 'America/Chicago';
 localDate(new Date(), timeZone); // Throws now if the time zone is misspelled.
+const profile = readProfile(process.env);
 
 const config = watchConfig();
 const pool = new pg.Pool();
@@ -21,12 +23,16 @@ const server = await startServer({
   heckler: new Heckler(() => config.current.quips),
   timeZone,
   now: () => new Date(),
+  ...(profile ? { profile } : {}),
   token,
   host: process.env.HUB_HOST || '127.0.0.1',
   port: 8080,
   grpcPort: 8081,
 });
 console.log(`hub ready: web ${server.port}, gRPC ${server.grpcPort}, time zone ${timeZone}`);
+console.log(
+  profile ? 'profile set: comparisons on' : 'no profile in .env: only the step comparison',
+);
 
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
