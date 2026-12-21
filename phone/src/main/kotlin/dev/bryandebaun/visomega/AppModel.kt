@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.connectrpc.Code
 import com.connectrpc.ConnectException
+import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
 import kotlinx.coroutines.CancellationException
@@ -22,6 +23,7 @@ data class UiState(
     val problem: String? = null,
     val trackers: List<Tracker> = emptyList(),
     val today: WatchTodayResponse? = null,
+    val card: GetCardResponse? = null,
     val quip: String? = null,
     val syncing: Boolean = false,
     val syncReport: String = "",
@@ -54,6 +56,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         // A new cadence or tracker arrives as a change too, so refresh the list.
                         val latest = if (today.statusesCount != _state.value.trackers.size) hub.trackers() else null
                         val quip = runCatching { hub.quip() }.getOrNull()
+                        val card = runCatching { hub.card() }.getOrNull()
                         _state.update {
                             it.copy(
                                 connected = true,
@@ -61,6 +64,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                                 today = today,
                                 trackers = latest ?: it.trackers,
                                 quip = quip ?: it.quip,
+                                card = card ?: it.card,
                             )
                         }
                     }
@@ -84,6 +88,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 settings.token = token.trim()
                 _state.update { it.copy(configured = true, address = settings.address, message = "Connected.") }
                 SyncWorker.schedule(getApplication())
+                NightlySync.schedule(getApplication())
                 watch()
             } catch (e: CancellationException) {
                 throw e

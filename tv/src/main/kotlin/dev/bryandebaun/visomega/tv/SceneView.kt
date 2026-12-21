@@ -12,6 +12,9 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.View
+import dev.bryandebaun.visomega.Labels
+import dev.bryandebaun.visomega.Motion
+import dev.bryandebaun.visomega.Tier
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min

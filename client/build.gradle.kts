@@ -66,4 +66,5 @@ dependencies {
     api(libs.connect.okhttp)
     implementation(libs.connect.javalite)
     implementation(libs.okhttp)
+    testImplementation(libs.junit)
 }

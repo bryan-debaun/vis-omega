@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bryandebaun.visomega.v1.Tracker
@@ -55,12 +56,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** The TV's night sky. */
+private val SPACE = Color(0xFF070812)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Settings(this).configured) SyncWorker.schedule(this)
+        if (Settings(this).configured) {
+            SyncWorker.schedule(this)
+            NightlySync.schedule(this)
+        }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            MaterialTheme(colorScheme = darkColorScheme(background = SPACE, surface = SPACE)) {
                 Surface(Modifier.fillMaxSize()) { App() }
             }
         }
@@ -78,6 +85,11 @@ private fun App(model: AppModel = viewModel()) {
             Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
             model.clearMessage()
         }
+    }
+    // Opening the app, or coming back to it, brings in whatever the phone has recorded since.
+    LifecycleStartEffect(state.configured) {
+        if (state.configured) model.syncNow()
+        onStopOrDispose { }
     }
     BackHandler(enabled = showSettings && state.configured) { showSettings = false }
 
@@ -97,7 +109,17 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit)
         Modifier.safeDrawingPadding().padding(20.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Vis Omega", style = MaterialTheme.typography.headlineLarge)
+        val card = state.card
+        if (card == null) {
+            Text("Vis Omega", style = MaterialTheme.typography.headlineLarge)
+        } else {
+            val flags = Labels.flags(
+                state.trackers.mapNotNull { t ->
+                    statuses[t.id]?.let { Item(t.name, t.group, it.state, it.daysOff) }
+                },
+            )
+            OmegaHeader(card, flags)
+        }
         state.quip?.let {
             Text("“$it”", style = MaterialTheme.typography.titleMedium, fontStyle = FontStyle.Italic)
         }
@@ -257,7 +279,8 @@ private fun SettingsScreen(state: UiState, model: AppModel, onDone: () -> Unit) 
         } else {
             Text(
                 "Workouts, sleep, weight, steps, resting heart rate and HRV go to the hub about " +
-                    "every 15 minutes on Wi-Fi, including in the background.",
+                    "every 15 minutes on Wi-Fi while the phone is in use, when you open the app, " +
+                    "and between 9 and 10 PM even if the phone is asleep.",
                 style = MaterialTheme.typography.bodySmall,
             )
             Button(onClick = { askPermission.launch(HealthSync.PERMISSIONS) }) {

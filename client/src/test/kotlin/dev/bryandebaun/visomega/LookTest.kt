@@ -1,11 +1,11 @@
-package dev.bryandebaun.visomega.tv
+package dev.bryandebaun.visomega
 
 import dev.bryandebaun.visomega.v1.TrackerState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class CardTest {
+class LookTest {
     private fun item(name: String, group: String, state: TrackerState, daysOff: Int = 0) =
         Item(name, group, state, daysOff)
 
