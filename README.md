@@ -49,6 +49,24 @@ is wrong, the hub keeps the last good version and says what in its log
 - Insults can use `{days}`, `{tracker}` and any of the tracker's metric ids. Mark the ones
   that swear, so they can be left out.
 
+## Ratings and "people like you"
+
+`GetCard` gives the screens a scorecard for the last 14 days, today included:
+
+- **Ratings, 0 to 99.** These show how much of the window kept each tracker's cadence, averaged
+  over its group. A daily tracker logged on 7 of 14 days scores 50; a weekly one logged twice
+  scores 99. A tracker that has never been logged counts as 0. The overall rating averages the
+  groups.
+- **Facts.** These compare your averages with published numbers for people your age and sex:
+  resting heart rate, overnight HRV, steps and sleep. Each fact needs at least 3 days of
+  readings. Every reference number is in [`norms.ts`](hub/src/norms.ts) with its source.
+  Where a study has no row for you, that fact is skipped, never estimated.
+
+Age and sex come from the optional `HUB_BIRTH_MONTH` and `HUB_SEX` in `.env` (see
+[`.env.example`](.env.example)). They never go in the repo. Without them, only the step
+comparison is made. Restart the hub after changing them:
+`docker compose up -d hub`.
+
 ## Work on it
 
 The hub needs Node 24, pnpm and Docker. From `hub/`:

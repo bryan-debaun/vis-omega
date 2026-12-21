@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { facts, type Readings, ratings } from '../src/card.ts';
 import { CONFIG_DIR, checkConfig, loadConfig, type Tracker, watchConfig } from '../src/config.ts';
+import { OVERNIGHT_HRV, percentileOf } from '../src/norms.ts';
+import { ageOn, type Profile, readProfile } from '../src/profile.ts';
 import { Heckler } from '../src/quips.ts';
 import { judge, localDate, type Status } from '../src/status.ts';
 
@@ -151,5 +154,154 @@ describe('watching the config', () => {
     await watcher.check();
     expect(everyDays(watcher, 'pushups')).toBe(2);
     expect(changes()).toBe(1);
+  });
+});
+
+describe('ratings', () => {
+  const ids = (...pairs: [string, number][]) => new Map(pairs);
+
+  it('scores how much of two weeks kept each cadence', () => {
+    const { groups } = ratings(config.trackers, ids(['pushups', 7], ['weight', 2], ['workout', 9]));
+    const of = (group: string) => groups.find((g) => g.group === group)?.rating;
+    expect(of('Strength')).toBe(50); // daily, 7 of 14 days
+    expect(of('Engine')).toBe(50); // a workout every other day is full marks; no steps
+    expect(of('Body and fuel')).toBe(50); // weekly weigh-ins in full; no water
+    expect(of('Mind')).toBe(0);
+  });
+
+  it('gives each group the same weight in the overall', () => {
+    const all = ids(...config.trackers.map((t): [string, number] => [t.id, 14]));
+    expect(ratings(config.trackers, all).overall).toBe(99);
+    expect(ratings(config.trackers, ids(['pushups', 14])).overall).toBe(20); // 1 of 5 groups
+  });
+});
+
+describe('percentileOf', () => {
+  const table: [number, number][] = [
+    [25, 34],
+    [50, 49],
+    [75, 71],
+  ];
+
+  it('reads between the points', () => {
+    expect(percentileOf(49, table).percentile).toBe(50);
+    expect(percentileOf(60, table).percentile).toBe(62.5);
+  });
+
+  it('only gives a bound past the ends', () => {
+    expect(percentileOf(20, table)).toEqual({ percentile: 25, beyond: 'below' });
+    expect(percentileOf(90, table)).toEqual({ percentile: 75, beyond: 'above' });
+  });
+});
+
+describe('facts', () => {
+  const me: Profile = { birthMonth: '1993-03', sex: 'male', country: 'US' };
+  const days = (value: number, count = 5) => Array<number>(count).fill(value);
+  const readings = (some: Partial<Readings>): Readings => ({
+    restingHr: [],
+    hrv: [],
+    steps: [],
+    sleepMinutes: [],
+    ...some,
+  });
+  const only = (some: Partial<Readings>, profile: Profile | undefined = me) => {
+    const [fact, ...rest] = facts(readings(some), profile, '2026-12-20');
+    expect(rest).toEqual([]);
+    return fact;
+  };
+
+  it('puts a low resting heart rate near the top of the age band', () => {
+    expect(only({ restingHr: days(57) })).toMatchObject({
+      versus: 'US men 20–39',
+      headline: 'Top 15%',
+      text: 'Your 57 bpm resting is lower than about 85% of them.',
+    });
+  });
+
+  it('calls a reading near the middle the median', () => {
+    expect(only({ hrv: [46, 50, 48] })).toMatchObject({
+      versus: 'men aged 30 on Fitbit',
+      headline: 'Median',
+      text: 'Your 48 ms HRV sits right on their median of 49.',
+    });
+  });
+
+  it('only claims a bound past the table', () => {
+    expect(only({ hrv: days(20) })).toMatchObject({
+      headline: 'Bottom 25%',
+      text: 'Your 20 ms HRV is lower than at least 75% of them.',
+    });
+  });
+
+  it('compares steps and sleep', () => {
+    expect(only({ steps: days(4839) })).toMatchObject({
+      headline: '+1%',
+      text: '4,839 steps a day against 4,774.',
+    });
+    expect(only({ sleepMinutes: [380, 400, 410] })).toMatchObject({
+      versus: 'US men 18–44',
+      headline: '6.6 h',
+      text: "Over 3 tracked nights: you're with the 29% who get under 7.",
+    });
+  });
+
+  it('waits for a few days of readings', () => {
+    expect(facts(readings({ restingHr: [57, 58], steps: [9000] }), me, '2026-12-20')).toEqual([]);
+  });
+
+  it('uses the women’s tables for a woman', () => {
+    expect(only({ restingHr: days(57) }, { ...me, sex: 'female' })).toMatchObject({
+      versus: 'US women 20–39',
+      headline: 'Top 5%',
+    });
+  });
+
+  it('keeps to what applies without a profile or outside the US', () => {
+    const all = readings({
+      restingHr: days(57),
+      hrv: days(48),
+      steps: days(5000),
+      sleepMinutes: days(480),
+    });
+    const ids = (profile?: Profile) => facts(all, profile, '2026-12-20').map((f) => f.trackerId);
+    expect(ids(me)).toEqual(['resting_hr', 'hrv', 'steps', 'sleep']);
+    expect(ids()).toEqual(['steps']);
+    expect(ids({ ...me, country: 'CA' })).toEqual(['hrv']);
+    // Past the HRV study's oldest row, that comparison is dropped, not stretched.
+    expect(OVERNIGHT_HRV.row(66)).toBeUndefined();
+    expect(ids({ ...me, birthMonth: '1960-01' })).toEqual(['resting_hr', 'steps', 'sleep']);
+  });
+});
+
+describe('profile', () => {
+  it('needs a birth month and sex', () => {
+    expect(readProfile({})).toBeUndefined();
+    expect(readProfile({ HUB_SEX: 'male' })).toBeUndefined();
+    expect(
+      readProfile({ HUB_BIRTH_MONTH: '1993-03', HUB_SEX: 'Male', HUB_HEIGHT_IN: '70' }),
+    ).toEqual({
+      birthMonth: '1993-03',
+      sex: 'male',
+      heightIn: 70,
+      country: 'US',
+    });
+  });
+
+  it('names a bad key without repeating its value', () => {
+    expect(() => readProfile({ HUB_BIRTH_MONTH: '06/1995' })).toThrow(/^HUB_BIRTH_MONTH must/);
+    expect(() => readProfile({ HUB_BIRTH_MONTH: '1995-13' })).toThrow(/HUB_BIRTH_MONTH/);
+    expect(() => readProfile({ HUB_SEX: 'm' })).toThrow('HUB_SEX must be male or female');
+    expect(() => readProfile({ HUB_HEIGHT_IN: '180' })).toThrow(/HUB_HEIGHT_IN/);
+    try {
+      readProfile({ HUB_BIRTH_MONTH: 'secret-1993' });
+    } catch (error) {
+      expect(String(error)).not.toContain('secret');
+    }
+  });
+
+  it('counts age from the first of the birth month', () => {
+    const p: Profile = { birthMonth: '1993-03', sex: 'male', country: 'US' };
+    expect(ageOn(p, '2026-02-28')).toBe(32);
+    expect(ageOn(p, '2026-03-01')).toBe(33);
   });
 });

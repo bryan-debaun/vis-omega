@@ -8,7 +8,9 @@ import {
   MetricKind,
   TrackerState,
 } from '../gen/visomega/v1/hub_pb.js';
+import { facts, MEASURES, ratings, WINDOW_DAYS } from './card.ts';
 import type { ConfigSource } from './config.ts';
+import type { Profile } from './profile.ts';
 import type { Heckler } from './quips.ts';
 import { localDate, type State } from './status.ts';
 import { type Entry, ReplaceError, type Store } from './store.ts';
@@ -20,6 +22,8 @@ export type Deps = {
   heckler: Heckler;
   timeZone: string;
   now: () => Date;
+  /** Who the readings belong to. Without it, the comparisons that need it are left out. */
+  profile?: Profile;
 };
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -42,6 +46,9 @@ function checkUuid(id: string, name: string): string {
   if (!UUID.test(id)) throw invalid(`${name} must be a UUID`);
   return id.toLowerCase();
 }
+
+const addDays = (date: string, days: number): string =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 function checkDate(text: string, name: string): string {
   const parsed = new Date(`${text}T00:00:00Z`);
@@ -79,7 +86,7 @@ async function nextWake(change: Promise<void>, signal: AbortSignal): Promise<voi
 }
 
 export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
-  const { config, store, heckler, timeZone, now } = deps;
+  const { config, store, heckler, timeZone, now, profile } = deps;
   const changes = new Changes();
   // A new cadence can change who is due or overdue, so the TVs hear about it straight away.
   config.onChange(() => changes.announce());
@@ -178,6 +185,37 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
     async getQuips({ count, clean }) {
       if (count < 1 || count > 20) throw invalid('count must be between 1 and 20');
       return { quips: heckler.pick(await store.statuses(trackers(), today()), count, clean) };
+    },
+
+    async getCard() {
+      const to = today();
+      const from = addDays(to, 1 - WINDOW_DAYS);
+      const series = async ({ trackerId, metricId }: { trackerId: string; metricId: string }) => {
+        const metric = trackers()
+          .find((t) => t.id === trackerId)
+          ?.metrics.find((m) => m.id === metricId);
+        return metric ? await store.daily(trackerId, metric, from, to) : [];
+      };
+      const [logged, restingHr, hrv, steps, sleepMinutes] = await Promise.all([
+        store.daysLogged(from, to),
+        series(MEASURES.restingHr),
+        series(MEASURES.hrv),
+        series(MEASURES.steps),
+        series(MEASURES.sleepMinutes),
+      ]);
+      const values = (points: { value: number }[]) => points.map((p) => p.value);
+      const readings = {
+        restingHr: values(restingHr),
+        hrv: values(hrv),
+        steps: values(steps),
+        sleepMinutes: values(sleepMinutes),
+      };
+      return {
+        ...ratings(trackers(), logged),
+        restingBpm: restingHr.at(-1)?.value ?? 0,
+        facts: facts(readings, profile, to),
+        windowDays: WINDOW_DAYS,
+      };
     },
   };
 }

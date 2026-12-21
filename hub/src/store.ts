@@ -163,6 +163,32 @@ export class Store {
     return result.rows;
   }
 
+  /** How many different days each tracker has an entry on, both dates included. */
+  async daysLogged(from: string, to: string): Promise<Map<string, number>> {
+    const result = await this.#pool.query<{ tracker_id: string; days: number }>(
+      `select tracker_id, count(distinct local_date)::int as days from live_entries
+       where local_date between $1 and $2 group by tracker_id`,
+      [from, to],
+    );
+    return new Map(result.rows.map((r) => [r.tracker_id, r.days]));
+  }
+
+  /**
+   * One value per day with entries, oldest first. Where two sources report the same day, the
+   * larger is kept: a watch and a phone both counting steps must not be added together.
+   */
+  async daily(
+    trackerId: string,
+    metric: Metric,
+    from: string,
+    to: string,
+  ): Promise<{ date: string; value: number }[]> {
+    const points = await this.history(trackerId, metric, from, to);
+    const best = new Map<string, number>();
+    for (const p of points) best.set(p.date, Math.max(best.get(p.date) ?? -Infinity, p.value));
+    return [...best].map(([date, value]) => ({ date, value }));
+  }
+
   async #insert(sql: string, values: unknown[]): Promise<pg.QueryResult> {
     try {
       return await this.#pool.query(sql, values);

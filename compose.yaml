@@ -31,6 +31,11 @@ services:
       HUB_TOKEN: ${HUB_TOKEN:?set it in .env}
       HUB_TZ: ${HUB_TZ:-America/Chicago}
       HUB_HOST: 0.0.0.0
+      # Who the readings belong to, for "vs. people like you". Optional; see .env.example.
+      HUB_BIRTH_MONTH: ${HUB_BIRTH_MONTH:-}
+      HUB_SEX: ${HUB_SEX:-}
+      HUB_HEIGHT_IN: ${HUB_HEIGHT_IN:-}
+      HUB_COUNTRY: ${HUB_COUNTRY:-US}
     volumes:
       # Trackers and insults come from the repo, so saving a change applies it within seconds.
       - ./hub/config:/app/hub/config:ro

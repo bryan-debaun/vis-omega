@@ -17,6 +17,8 @@ service HubService {
   rpc WatchToday(WatchTodayRequest) returns (stream WatchTodayResponse);
   rpc GetHistory(GetHistoryRequest) returns (GetHistoryResponse);
   rpc GetQuips(GetQuipsRequest) returns (GetQuipsResponse);
+  // The screen's scorecard: how steady each group has been lately, and how you compare.
+  rpc GetCard(GetCardRequest) returns (GetCardResponse);
 }
 
 message Tracker {
@@ -142,4 +144,38 @@ message Quip {
 
 message GetQuipsResponse {
   repeated Quip quips = 1;
+}
+
+message GetCardRequest {}
+
+message GroupRating {
+  string group = 1;
+  // 0 to 99: how much of the window kept each tracker's cadence, averaged over the group.
+  int32 rating = 2;
+}
+
+// A comparison with published numbers for people like you.
+message Fact {
+  // The measure it is about, such as "resting_hr", so a screen can choose which to show.
+  string tracker_id = 1;
+  // Who you are compared with, such as "US men 20–39".
+  string versus = 2;
+  // The big, short part, such as "Top 14%".
+  string headline = 3;
+  string text = 4;
+  // Where the reference numbers come from.
+  string source = 5;
+}
+
+message GetCardResponse {
+  // The average of the group ratings, 0 to 99.
+  int32 overall = 1;
+  // In the order the groups first appear in the config.
+  repeated GroupRating groups = 2;
+  // The newest resting heart rate, for the screen's beat. 0 when there is none.
+  double resting_bpm = 3;
+  // Empty until there are a few days of readings. Some need the profile in .env.
+  repeated Fact facts = 4;
+  // How many days, today included, the ratings and averages look back.
+  int32 window_days = 5;
 }
