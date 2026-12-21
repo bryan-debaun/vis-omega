@@ -30,11 +30,9 @@ For an always-on Mac, including sleep settings and backups, follow the
 Port 8080 serves browsers and other HTTP/1.1 clients, and 8081 serves standard gRPC. Both
 need the token. Connections are not encrypted, so keep the hub on a home network.
 
-**`docker compose down -v` deletes every entry.** Without `-v`, they are kept. To make a backup:
-
-```sh
-docker compose exec -T db pg_dump -U hub hub > backup.sql
-```
+**`docker compose down -v` deletes every entry.** Without `-v`, they are kept. To back it up
+every night on a Mac, run `scripts/install-backup.sh`; see the
+[runbook](docs/runbooks/mac-mini.md#back-up).
 
 ## Add a tracker or an insult
 
