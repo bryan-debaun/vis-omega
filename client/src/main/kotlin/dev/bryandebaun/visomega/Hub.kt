@@ -8,10 +8,12 @@ import com.connectrpc.impl.ProtocolClient
 import com.connectrpc.okhttp.ConnectOkHttpClient
 import com.connectrpc.protocols.NetworkProtocol
 import com.google.protobuf.timestamp
+import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.HubServiceClient
 import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
 import dev.bryandebaun.visomega.v1.entry
+import dev.bryandebaun.visomega.v1.getCardRequest
 import dev.bryandebaun.visomega.v1.getQuipsRequest
 import dev.bryandebaun.visomega.v1.listTrackersRequest
 import dev.bryandebaun.visomega.v1.logEntryRequest
@@ -91,6 +93,9 @@ class Hub(address: String, token: String) {
         }
         return client.getQuips(request, headers).getOrThrow().quipsList.map { it.text }
     }
+
+    /** Ratings for the last two weeks, the resting heart rate, and comparisons with people like you. */
+    suspend fun card(): GetCardResponse = client.getCard(getCardRequest {}, headers).getOrThrow()
 
     /** Today's status now, and again after every change. Ends when the connection drops. */
     fun today(): Flow<WatchTodayResponse> = flow {
