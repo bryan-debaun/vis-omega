@@ -28,6 +28,8 @@ export type Deps = {
   now: () => Date;
   /** Who the readings belong to. Without it, the comparisons that need it are left out. */
   profile?: Profile;
+  /** Sends the body-size comparison to screens that others can see too. */
+  bodySizeOnTv?: boolean;
   /** Amounts counted every day without logging them. */
   daily?: Daily;
   /** What a day should add up to. Each one is scored next to its tracker. */
@@ -250,13 +252,15 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
       return { quips: heckler.pick(await statuses(today()), count, clean) };
     },
 
-    async getCard() {
+    async getCard({ onlyYou }) {
       const to = today();
       const from = addDays(to, 1 - WINDOW_DAYS);
       const series = async ({ trackerId, metricId }: { trackerId: string; metricId: string }) => {
         const metric = trackers()
           .find((t) => t.id === trackerId)
           ?.metrics.find((m) => m.id === metricId);
+        // The comparison is worked out from pounds, so another unit skips it.
+        if (trackerId === MEASURES.weightLb.trackerId && metric?.unit !== 'lb') return [];
         return metric ? await store.daily(trackerId, metric, from, to) : [];
       };
       const reached = [...(deps.targets ?? [])].flatMap(([trackerId, amounts]) =>
@@ -265,20 +269,24 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
           days: (await series({ trackerId, metricId })).filter((d) => d.value >= amount).length,
         })),
       );
-      const [logged, targetDays, restingHr, hrv, steps, sleepMinutes] = await Promise.all([
-        store.daysLogged(from, to),
-        Promise.all(reached),
-        series(MEASURES.restingHr),
-        series(MEASURES.hrv),
-        series(MEASURES.steps),
-        series(MEASURES.sleepMinutes),
-      ]);
+      const [logged, targetDays, restingHr, hrv, steps, sleepMinutes, weightLb] = await Promise.all(
+        [
+          store.daysLogged(from, to),
+          Promise.all(reached),
+          series(MEASURES.restingHr),
+          series(MEASURES.hrv),
+          series(MEASURES.steps),
+          series(MEASURES.sleepMinutes),
+          onlyYou || deps.bodySizeOnTv ? series(MEASURES.weightLb) : [],
+        ],
+      );
       const values = (points: { value: number }[]) => points.map((p) => p.value);
       const readings = {
         restingHr: values(restingHr),
         hrv: values(hrv),
         steps: values(steps),
         sleepMinutes: values(sleepMinutes),
+        weightLb: values(weightLb),
       };
       return {
         ...ratings(trackers(), fillDays(logged, daily(), WINDOW_DAYS), targetDays),

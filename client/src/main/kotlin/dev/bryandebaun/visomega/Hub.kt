@@ -135,8 +135,12 @@ class Hub(address: String, token: String) {
         return client.getQuips(request, headers).getOrThrow().quipsList.map { it.text }
     }
 
-    /** Ratings for the last two weeks, the resting heart rate, and comparisons with people like you. */
-    suspend fun card(): GetCardResponse = client.getCard(getCardRequest {}, headers).getOrThrow()
+    /**
+     * Ratings for the last two weeks, the resting heart rate, and comparisons with people like you.
+     * [onlyYou] adds what is kept off a screen others can see.
+     */
+    suspend fun card(onlyYou: Boolean = false): GetCardResponse =
+        client.getCard(getCardRequest { this.onlyYou = onlyYou }, headers).getOrThrow()
 
     /** Calories and protein in a photo of food or a label. Logs nothing. */
     suspend fun readMeal(jpeg: ByteArray, note: String): ReadMealResponse {

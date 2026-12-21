@@ -5,7 +5,7 @@ export type Profile = {
   /** YYYY-MM. A month is enough to know the age band, and keeps the exact birthday out. */
   birthMonth: string;
   sex: Sex;
-  /** For a body-size comparison; not used yet. */
+  /** For the body-size comparison, which is skipped without it. */
   heightIn?: number;
   /** Whose population tables apply. Every one so far is from the US. */
   country: string;
@@ -33,6 +33,16 @@ export function readProfile(env: Record<string, string | undefined>): Profile | 
   if (birthMonth === undefined || sex === undefined) return undefined;
   const country = env.HUB_COUNTRY?.trim().toUpperCase() || 'US';
   return { birthMonth, sex, country, ...(heightIn === undefined ? {} : { heightIn }) };
+}
+
+/**
+ * Whether the body-size comparison may show on the TV, which anyone in the room can see. Off unless
+ * HUB_BODY_SIZE_ON_TV is yes. The phone always gets it.
+ */
+export function readBodySizeOnTv(env: Record<string, string | undefined>): boolean {
+  const answer = env.HUB_BODY_SIZE_ON_TV?.trim().toLowerCase() || 'no';
+  if (answer !== 'yes' && answer !== 'no') throw new Error('HUB_BODY_SIZE_ON_TV must be yes or no');
+  return answer === 'yes';
 }
 
 function isMonth(text: string): boolean {

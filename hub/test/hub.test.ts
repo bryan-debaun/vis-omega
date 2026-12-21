@@ -48,6 +48,7 @@ let appsDir: string;
 let meals: MealReader | undefined;
 let daily: Daily | undefined;
 let targets: Targets | undefined;
+let bodySizeOnTv = false;
 
 const withToken =
   (token: string): Interceptor =>
@@ -90,6 +91,7 @@ beforeEach(async () => {
   meals = undefined;
   daily = undefined;
   targets = undefined;
+  bodySizeOnTv = false;
   appsDir = await mkdtemp(path.join(tmpdir(), 'vis-omega-apps-'));
   server = await startServer({
     appsDir,
@@ -99,7 +101,10 @@ beforeEach(async () => {
     timeZone: 'America/Chicago',
     now: () => now,
     // A made-up person, so the comparisons have someone to compare.
-    profile: { birthMonth: '1993-03', sex: 'male', country: 'US' },
+    profile: { birthMonth: '1993-03', sex: 'male', country: 'US', heightIn: 70 },
+    get bodySizeOnTv() {
+      return bodySizeOnTv;
+    },
     get targets() {
       return targets;
     },
@@ -372,6 +377,18 @@ it('scores the last two weeks and compares with people like you', async () => {
     ['resting_hr', 'Top 15%', 'Your 57 bpm resting is lower than about 85% of them.'],
     ['steps', '+5%', '5,000 steps a day against 4,774.'],
   ]);
+});
+
+it('compares body size on your own screen, and on the TV only if allowed', async () => {
+  const shown = async (onlyYou: boolean) =>
+    (await hub.getCard({ onlyYou })).facts.map((f) => f.trackerId);
+  await log('weight', 'weight', 180, daysAgo(14)); // A day too old to count.
+  expect(await shown(true)).toEqual([]);
+  await log('weight', 'weight', 180, daysAgo(13));
+  expect(await shown(true)).toEqual(['weight']);
+  expect(await shown(false)).toEqual([]);
+  bodySizeOnTv = true;
+  expect(await shown(false)).toEqual(['weight']);
 });
 
 describe('reading a meal', () => {

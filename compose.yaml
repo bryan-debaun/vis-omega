@@ -35,6 +35,7 @@ services:
       HUB_BIRTH_MONTH: ${HUB_BIRTH_MONTH:-}
       HUB_SEX: ${HUB_SEX:-}
       HUB_HEIGHT_IN: ${HUB_HEIGHT_IN:-}
+      HUB_BODY_SIZE_ON_TV: ${HUB_BODY_SIZE_ON_TV:-}
       HUB_COUNTRY: ${HUB_COUNTRY:-US}
       # Amounts counted every day without logging them. Optional; see .env.example.
       HUB_DAILY: ${HUB_DAILY:-}
