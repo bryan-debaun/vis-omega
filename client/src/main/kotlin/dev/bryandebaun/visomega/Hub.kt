@@ -14,9 +14,11 @@ import dev.bryandebaun.visomega.v1.HubServiceClient
 import dev.bryandebaun.visomega.v1.ReadMealResponse
 import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
+import dev.bryandebaun.visomega.v1.archiveHealthRequest
 import dev.bryandebaun.visomega.v1.entry
 import dev.bryandebaun.visomega.v1.getCardRequest
 import dev.bryandebaun.visomega.v1.getQuipsRequest
+import dev.bryandebaun.visomega.v1.healthRecord
 import dev.bryandebaun.visomega.v1.listTrackersRequest
 import dev.bryandebaun.visomega.v1.logEntryRequest
 import dev.bryandebaun.visomega.v1.readMealRequest
@@ -37,6 +39,16 @@ data class Draft(
     val value: Double,
     val at: Instant,
     val source: String,
+)
+
+/** One Health Connect record, ready for the hub's archive. */
+data class RawRecord(
+    val id: String,
+    val source: String,
+    val start: Instant,
+    val end: Instant,
+    val modified: Instant,
+    val json: String,
 )
 
 /** The hub's calls, over the Connect protocol on its HTTP/1.1 port. */
@@ -62,6 +74,7 @@ class Hub(address: String, token: String) {
                         method.streamType != StreamType.UNARY -> null
                         // The hub waits on Anthropic for this one, for up to 50 seconds.
                         method.path.endsWith("/ReadMeal") -> 60.seconds
+                        method.path.endsWith("/ArchiveHealth") -> 30.seconds
                         else -> 10.seconds
                     }
                 },
@@ -80,10 +93,7 @@ class Hub(address: String, token: String) {
                 metricId = draft.metricId
                 value = draft.value
                 source = draft.source
-                occurredAt = timestamp {
-                    seconds = draft.at.epochSecond
-                    nanos = draft.at.nano
-                }
+                occurredAt = time(draft.at)
             }
         }
         client.logEntry(request, headers).getOrThrow()
@@ -114,6 +124,30 @@ class Hub(address: String, token: String) {
             this.note = note
         }
         return client.readMeal(request, headers).getOrThrow()
+    }
+
+    /** Keeps raw health records on the hub. Returns how many it did not have yet. */
+    suspend fun archive(type: String, records: List<RawRecord>, deletedIds: List<String>): Int {
+        val request = archiveHealthRequest {
+            this.type = type
+            this.records += records.map {
+                healthRecord {
+                    id = it.id
+                    source = it.source
+                    startedAt = time(it.start)
+                    endedAt = time(it.end)
+                    modifiedAt = time(it.modified)
+                    data = it.json
+                }
+            }
+            this.deletedIds += deletedIds
+        }
+        return client.archiveHealth(request, headers).getOrThrow().added
+    }
+
+    private fun time(at: Instant) = timestamp {
+        seconds = at.epochSecond
+        nanos = at.nano
     }
 
     /** Today's status now, and again after every change. Ends when the connection drops. */

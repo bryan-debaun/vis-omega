@@ -21,6 +21,8 @@ service HubService {
   rpc GetCard(GetCardRequest) returns (GetCardResponse);
   // Estimates the calories in a photo. Sends it to Anthropic's API; logs nothing. Can take a minute.
   rpc ReadMeal(ReadMealRequest) returns (ReadMealResponse);
+  // Keeps raw Health Connect records for later. They don't affect trackers. Safe to retry.
+  rpc ArchiveHealth(ArchiveHealthRequest) returns (ArchiveHealthResponse);
 }
 
 message Tracker {
@@ -212,4 +214,32 @@ message ReadMealResponse {
   double servings = 7;
   // The portions and ingredients assumed.
   string basis = 8;
+}
+
+message HealthRecord {
+  // Health Connect's id for the record.
+  string id = 1;
+  // The app that wrote it, such as "com.fitbit.FitbitMobile".
+  string source = 2;
+  google.protobuf.Timestamp started_at = 3;
+  // The same as started_at for a single moment, such as a weigh-in.
+  google.protobuf.Timestamp ended_at = 4;
+  // An edited record has a later one, and is kept next to the earlier version.
+  google.protobuf.Timestamp modified_at = 5;
+  // The whole record as a JSON object.
+  string data = 6;
+}
+
+message ArchiveHealthRequest {
+  // Health Connect's record type, such as "HeartRate".
+  string type = 1;
+  // 1000 at most.
+  repeated HealthRecord records = 2;
+  // Ids of records deleted on the phone. 1000 at most.
+  repeated string deleted_ids = 3;
+}
+
+message ArchiveHealthResponse {
+  // How many records were new to the hub.
+  int32 added = 1;
 }

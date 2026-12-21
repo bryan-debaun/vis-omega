@@ -263,8 +263,9 @@ private fun SettingsScreen(state: UiState, model: AppModel, onDone: () -> Unit) 
     val askPermission = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
     ) { granted ->
-        val missing = HealthSync.PERMISSIONS.count { it !in granted }
+        val missing = (HealthSync.PERMISSIONS + HealthArchive.PERMISSIONS).count { it !in granted }
         val text = if (missing == 0) "All allowed." else "$missing permissions are still off."
+        if (state.configured) model.syncNow()
         Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     }
 
@@ -321,7 +322,14 @@ private fun SettingsScreen(state: UiState, model: AppModel, onDone: () -> Unit) 
             if (nightly.isNotEmpty()) {
                 Text("Last 9 PM sync: $nightly", style = MaterialTheme.typography.bodySmall)
             }
-            Button(onClick = { askPermission.launch(HealthSync.PERMISSIONS) }) {
+            Text(
+                "Every record you allow, such as heart rate through the day and sleep stages, is also " +
+                    "kept on the hub in full, in case it's useful later.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            val archive = remember(state.syncing) { Settings(context).archiveReport }
+            if (archive.isNotEmpty()) Text("Archive: $archive", style = MaterialTheme.typography.bodySmall)
+            Button(onClick = { askPermission.launch(HealthSync.PERMISSIONS + HealthArchive.PERMISSIONS) }) {
                 Text("Allow Health Connect")
             }
             OutlinedButton(onClick = {

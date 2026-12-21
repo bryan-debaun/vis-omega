@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { type Timestamp, timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
   type Entry as EntryMessage,
@@ -38,6 +38,7 @@ const RESEND_MS = 60_000;
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const MAX_NOTE = 500;
+const MAX_ARCHIVE = 1000;
 
 const KINDS: Record<Meal['kind'], MealKind> = {
   label: MealKind.LABEL,
@@ -61,6 +62,23 @@ const toMessage = (e: Entry): EntryMessage =>
 function checkUuid(id: string, name: string): string {
   if (!UUID.test(id)) throw invalid(`${name} must be a UUID`);
   return id.toLowerCase();
+}
+
+function checkTime(time: Timestamp | undefined, name: string): Date {
+  const date = time && timestampDate(time);
+  if (!date || Number.isNaN(date.getTime())) throw invalid(`${name} is missing or not a time`);
+  return date;
+}
+
+/** Checks for a JSON object, and says nothing about what is in it. */
+function checkObject(text: string, name: string): string {
+  try {
+    const value: unknown = JSON.parse(text);
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) return text;
+  } catch {
+    // Reported below.
+  }
+  throw invalid(`${name} must be a JSON object`);
 }
 
 const addDays = (date: string, days: number): string =>
@@ -233,6 +251,26 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
         facts: facts(readings, profile, to),
         windowDays: WINDOW_DAYS,
       };
+    },
+
+    async archiveHealth({ type, records, deletedIds }) {
+      if (!/^[A-Za-z0-9]{1,60}$/.test(type)) throw invalid('type must be letters and digits');
+      if (records.length > MAX_ARCHIVE || deletedIds.length > MAX_ARCHIVE) {
+        throw invalid(`send ${MAX_ARCHIVE} records at most`);
+      }
+      if (deletedIds.includes('')) throw invalid('a deleted id is empty');
+      const checked = records.map(({ id, source, startedAt, endedAt, modifiedAt, data }) => {
+        if (!id || !source) throw invalid('every record needs an id and a source');
+        return {
+          id,
+          source,
+          startedAt: checkTime(startedAt, 'started_at'),
+          endedAt: checkTime(endedAt, 'ended_at'),
+          modifiedAt: checkTime(modifiedAt, 'modified_at'),
+          data: checkObject(data, 'data'),
+        };
+      });
+      return { added: await store.archive(type, checked, deletedIds) };
     },
 
     async readMeal({ photo, note }, context) {

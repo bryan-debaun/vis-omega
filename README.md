@@ -53,6 +53,17 @@ is wrong, the hub keeps the last good version and says what in its log
 - Insults can use `{days}`, `{tracker}` and any of the tracker's metric ids. Mark the ones
   that swear, so they can be left out.
 
+## The health archive
+
+The trackers use a few numbers from Health Connect. The hub also keeps every record you allow in
+full, such as heart rate through the day, sleep stages and workout types, so it can be used later.
+They are in the `health_records` table as JSON, apart from the entries, and don't affect the
+ratings. An edited record is kept next to its earlier version; `live_health_records` shows the
+newest of each. In the phone app, tap **Allow Health Connect** in Settings to choose what to share.
+
+Without permission for past data, Health Connect gives an app only the last 30 days. Workout routes
+aren't kept yet: Android doesn't let an app read them in the background.
+
 ## Ratings and "people like you"
 
 `GetCard` gives the screens a scorecard for the last 14 days, today included:

@@ -143,6 +143,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 "Sync failed. ${describe(e)}"
             }
             _state.update { it.copy(syncing = false, syncReport = report) }
+            // The raw records can take minutes the first time, so the screen doesn't wait for them.
+            SyncWorker.runNow(getApplication())
         }
     }
 
