@@ -1,4 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
   type Client,
@@ -40,6 +43,7 @@ let pool: pg.Pool;
 let server: Awaited<ReturnType<typeof startServer>>;
 let hub: Client<typeof HubService>;
 let now: Date;
+let appsDir: string;
 // Stands in for Anthropic's API, so no test sends a photo or spends money.
 let meals: MealReader | undefined;
 let daily: Daily | undefined;
@@ -86,7 +90,9 @@ beforeEach(async () => {
   meals = undefined;
   daily = undefined;
   targets = undefined;
+  appsDir = await mkdtemp(path.join(tmpdir(), 'vis-omega-apps-'));
   server = await startServer({
+    appsDir,
     config: source,
     store: new Store(pool),
     heckler: new Heckler(() => source.current.quips),
@@ -112,6 +118,7 @@ beforeEach(async () => {
   return async () => {
     await server.close();
     await pool.end();
+    await rm(appsDir, { recursive: true });
   };
 });
 
@@ -495,6 +502,49 @@ describe('foods to log again', () => {
     for (const food of bad) expect(await codeOf(save(food))).toBe('InvalidArgument');
     expect(await codeOf(eat(randomUUID(), 1, 100))).toBe('InvalidArgument');
     expect(await codeOf(eat((await save(oats)).id, 0, 100))).toBe('InvalidArgument');
+  });
+});
+
+describe('new versions of the apps', () => {
+  const apk = Buffer.from('not really an APK');
+  const publish = async (release: object) => {
+    await writeFile(path.join(appsDir, 'phone-120.apk'), apk);
+    await writeFile(path.join(appsDir, 'phone.json'), JSON.stringify(release));
+  };
+  const release = {
+    versionCode: 120,
+    versionName: '0.1.120',
+    sha256: createHash('sha256').update(apk).digest('hex'),
+  };
+  const get = (where: string, token = TOKEN) =>
+    fetch(`http://127.0.0.1:${server.port}${where}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+  it('offers what was published, and sends the whole file', async () => {
+    await publish(release);
+    const offered = (await hub.getAppRelease({ app: 'phone' })).release;
+    expect(offered).toMatchObject({ versionCode: 120n, versionName: '0.1.120' });
+    const response = await get(offered?.path ?? '');
+    const body = Buffer.from(await response.arrayBuffer());
+    expect(body.length).toBe(Number(offered?.size));
+    expect(createHash('sha256').update(body).digest('hex')).toBe(offered?.sha256);
+  });
+
+  it('offers nothing when nothing was published, or the file is not there', async () => {
+    expect((await hub.getAppRelease({ app: 'phone' })).release).toBeUndefined();
+    await publish({ ...release, versionCode: 121 });
+    expect((await hub.getAppRelease({ app: 'phone' })).release).toBeUndefined();
+    expect((await get('/apps/phone-121.apk')).status).toBe(404);
+  });
+
+  it('wants the token, and gives out nothing but APKs', async () => {
+    await publish(release);
+    expect((await get('/apps/phone-120.apk', 'wrong')).status).toBe(401);
+    for (const where of ['/apps/phone.json', '/apps/..%2f.env', '/apps/', '/apps/phone-1/x.apk']) {
+      expect((await get(where)).status).toBe(404);
+    }
+    expect(await codeOf(hub.getAppRelease({ app: '../phone' }))).toBe('InvalidArgument');
   });
 });
 

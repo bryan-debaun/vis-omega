@@ -4,6 +4,9 @@ build/
 .idea/
 local.properties
 *.apk
+# Published for the phone and TV to download.
+/apps/*
+!/apps/.gitkeep
 # Personal health data. Never commit it.
 /data/*
 !/data/.gitkeep

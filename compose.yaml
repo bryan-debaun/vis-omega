@@ -45,6 +45,8 @@ services:
     volumes:
       # Trackers and insults come from the repo, so saving a change applies it within seconds.
       - ./hub/config:/app/hub/config:ro
+      # New versions of the apps, from scripts/publish-apps.sh.
+      - ./apps:/app/apps:ro
     ports:
       - "${HUB_BIND:-127.0.0.1}:8080:8080" # Connect and gRPC-Web, HTTP/1.1
       - "${HUB_BIND:-127.0.0.1}:8081:8081" # gRPC, HTTP/2

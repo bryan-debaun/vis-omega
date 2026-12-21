@@ -5,14 +5,21 @@ import type { AddressInfo } from 'node:net';
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import { connectNodeAdapter } from '@connectrpc/connect-node';
 import { HubService } from '../gen/visomega/v1/hub_pb.js';
+import { apkName, sendApk } from './apps.ts';
 import { type Deps, hubService } from './service.ts';
 
 const digest = (text: string) => createHash('sha256').update(text).digest();
 
-function requireToken(token: string): Interceptor {
+type Allowed = (header: string | null | undefined) => boolean;
+
+function allowed(token: string): Allowed {
   const expected = digest(`Bearer ${token}`);
+  return (header) => timingSafeEqual(digest(header ?? ''), expected);
+}
+
+function requireToken(allow: Allowed): Interceptor {
   return (next) => async (request) => {
-    if (!timingSafeEqual(digest(request.header.get('authorization') ?? ''), expected)) {
+    if (!allow(request.header.get('authorization'))) {
       throw new ConnectError('missing or wrong token', Code.Unauthenticated);
     }
     return next(request);
@@ -27,11 +34,22 @@ export type ServerOptions = Deps & { token: string; host: string; port: number; 
  */
 export async function startServer(options: ServerOptions) {
   const stopping = new AbortController();
+  const allow = allowed(options.token);
   const handler = connectNodeAdapter({
     routes: (router) => router.service(HubService, hubService(options)),
-    interceptors: [requireToken(options.token)],
+    interceptors: [requireToken(allow)],
     shutdownSignal: stopping.signal,
     fallback: (request, response) => {
+      const apk = request.method === 'GET' ? apkName(request.url) : undefined;
+      if (apk) {
+        if (allow(request.headers.authorization)) {
+          void sendApk(options.appsDir, apk, response as http.ServerResponse);
+        } else {
+          response.statusCode = 401;
+          response.end();
+        }
+        return;
+      }
       response.statusCode = request.url === '/healthz' ? 200 : 404;
       response.end();
     },

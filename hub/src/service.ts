@@ -9,6 +9,7 @@ import {
   MetricKind,
   TrackerState,
 } from '../gen/visomega/v1/hub_pb.js';
+import { isApp, latestRelease } from './apps.ts';
 import { facts, MEASURES, ratings, WINDOW_DAYS } from './card.ts';
 import { ACTIVITY, type ConfigSource } from './config.ts';
 import { type Daily, fillDays, fillToday, type Targets } from './daily.ts';
@@ -33,6 +34,8 @@ export type Deps = {
   targets?: Targets;
   /** Reads photos of food. Without an API key there is none, and ReadMeal says so. */
   meals?: MealReader;
+  /** The folder scripts/publish-apps.sh fills with new versions of the apps. */
+  appsDir: string;
 };
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -311,6 +314,20 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
     async removeFood({ id }) {
       await store.removeFood(checkUuid(id, 'id'));
       return {};
+    },
+
+    async getAppRelease({ app }) {
+      if (!isApp(app)) throw invalid('app must be "phone" or "tv"');
+      const release = await latestRelease(deps.appsDir, app);
+      return release
+        ? {
+            release: {
+              ...release,
+              versionCode: BigInt(release.versionCode),
+              size: BigInt(release.size),
+            },
+          }
+        : {};
     },
 
     async archiveHealth({ type, records, deletedIds }) {

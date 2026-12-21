@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { watchConfig } from './config.ts';
 import { readAmounts } from './daily.ts';
@@ -33,6 +34,7 @@ const server = await startServer({
   targets,
   ...(profile ? { profile } : {}),
   ...(apiKey ? { meals: anthropicMeals(apiKey) } : {}),
+  appsDir: fileURLToPath(new URL('../../apps/', import.meta.url)),
   token,
   host: process.env.HUB_HOST || '127.0.0.1',
   port: 8080,

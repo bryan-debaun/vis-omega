@@ -97,7 +97,10 @@ private fun App(model: AppModel = viewModel()) {
     }
     // Opening the app, or coming back to it, brings in whatever the phone has recorded since.
     LifecycleStartEffect(state.configured) {
-        if (state.configured) model.syncNow()
+        if (state.configured) {
+            model.syncNow()
+            model.checkForUpdate()
+        }
         onStopOrDispose { }
     }
     BackHandler(enabled = showSettings && state.configured) { showSettings = false }
@@ -131,10 +134,12 @@ private fun TodayScreen(
     val statuses = state.today?.statusesList.orEmpty().associateBy { it.trackerId }
     val text = TrackerText(state.miles)
     val context = LocalContext.current
+    var allowedUpdates by remember { mutableStateOf(Updater.allowed(context)) }
     var allowedAsleep by remember { mutableStateOf(BackgroundAccess.allowed(context)) }
-    // Checked again on the way back from Android's dialog.
+    // Checked again on the way back from Android's screens.
     LifecycleResumeEffect(Unit) {
         allowedAsleep = BackgroundAccess.allowed(context)
+        allowedUpdates = Updater.allowed(context)
         onPauseOrDispose { }
     }
 
@@ -160,6 +165,16 @@ private fun TodayScreen(
             Text(state.problem ?: "Connecting…", color = MaterialTheme.colorScheme.error)
         }
 
+        state.release?.let { release ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(state.updating ?: "Version ${release.versionName} is ready.", Modifier.weight(1f))
+                if (state.updating == null && allowedUpdates) OutlinedButton(onClick = model::updateApp) { Text("Update") }
+            }
+            state.updateProblem?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
         for ((group, trackers) in state.trackers.groupBy { it.group }) {
             Text(group, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
             for (tracker in trackers) {
@@ -182,6 +197,15 @@ private fun TodayScreen(
             state.syncReport.ifEmpty { "Health Connect has not been synced yet." },
             style = MaterialTheme.typography.bodySmall,
         )
+        if (!allowedUpdates) {
+            Text(
+                "New versions can come straight from the hub, once Android lets this app install them.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedButton(onClick = { context.startActivity(Updater.allowScreen(context)) }) {
+                Text("Allow updates")
+            }
+        }
         if (!allowedAsleep) {
             Text(
                 "The 9 PM sync can fail while the phone is asleep, because Android blocks this app's network.",
@@ -460,6 +484,11 @@ private fun SettingsScreen(state: UiState, model: AppModel, onDone: () -> Unit) 
             }) { Text("Export the last 30 days to files") }
             if (exportStatus.isNotEmpty()) Text(exportStatus, style = MaterialTheme.typography.bodySmall)
         }
+        Text(
+            "Version ${model.version}. New versions come from the hub, and show up on the main screen.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 12.dp),
+        )
     }
 }
 

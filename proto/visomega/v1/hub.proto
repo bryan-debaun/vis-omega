@@ -29,6 +29,8 @@ service HubService {
   rpc RemoveFood(RemoveFoodRequest) returns (RemoveFoodResponse);
   // Keeps raw Health Connect records for later. They don't affect trackers. Safe to retry.
   rpc ArchiveHealth(ArchiveHealthRequest) returns (ArchiveHealthResponse);
+  // The newest version of an app on the hub. The file itself is a plain GET with the same token.
+  rpc GetAppRelease(GetAppReleaseRequest) returns (GetAppReleaseResponse);
 }
 
 message Tracker {
@@ -268,6 +270,27 @@ message RemoveFoodRequest {
 }
 
 message RemoveFoodResponse {}
+
+message AppRelease {
+  // Goes up with every version.
+  int64 version_code = 1;
+  string version_name = 2;
+  // Where to GET the APK on this hub, such as "/apps/phone-120.apk".
+  string path = 3;
+  int64 size = 4;
+  // Of the APK, in lowercase hex.
+  string sha256 = 5;
+}
+
+message GetAppReleaseRequest {
+  // "phone" or "tv".
+  string app = 1;
+}
+
+message GetAppReleaseResponse {
+  // Missing when nothing was published for this app.
+  AppRelease release = 1;
+}
 
 message HealthRecord {
   // Health Connect's id for the record.

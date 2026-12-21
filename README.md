@@ -143,8 +143,33 @@ Needs Android 14 or newer, on the same network as the hub.
 3. Open the app, enter the hub's address (`http://MAC_IP:8080`) and the `HUB_TOKEN` from `.env`,
    and tap **Connect**. Then tap **Allow Health Connect**.
 
-To update, build and run step 2 again. Entries, settings and permissions are kept. Builds are signed with `~/.android/debug.keystore`; a build signed with a
-different key can't update the app, so keep that file with your backups.
+4. Tap **Allow updates** and turn the switch on, so later versions can come from the hub.
+
+## Update the apps
+
+After merging, on the machine that runs the hub:
+
+```sh
+git pull && docker compose up -d --build --wait
+scripts/publish-apps.sh          # or: scripts/publish-apps.sh phone
+```
+
+This builds the apps from `main` and puts them in `apps/`, where the hub offers them to devices
+that have the token.
+
+- **Phone:** the app shows an **Update** button. It doesn't install in the background, because Google
+  Play Protect asks about every build it hasn't seen, on top of whatever you are doing. To skip the
+  scan, tap **More details**, then **Install without scanning**.
+- **TV:** by itself. It downloads while the screensaver shows, and installs after it closes. Opening **Vis Omega**
+  from the TV's apps and leaving it again does the same.
+
+Entries, settings and permissions are kept. Each app needs Android's "install unknown apps" switch
+on once. If an update is refused or fails, the installed version keeps working. The TV doesn't try
+that version again by itself: open the app there to do so.
+
+The version is the number of commits on `main`, so it goes up with every merge. Builds are signed
+with `~/.android/debug.keystore`. A build signed with another key can't update the apps, so always
+publish from the same machine, and keep that file with your backups.
 
 ## Put the screensaver on a TV
 
@@ -163,7 +188,9 @@ Needs Android TV or Google TV, on the same network as the hub.
    ```
 
    Add `<boolean name="clean" value="true" />` inside `<map>` to leave out the swearing.
-4. Make it the screensaver. Google TV hides other apps' screensavers in Settings, so use adb:
+4. Let it install its own updates:
+   `adb shell appops set dev.bryandebaun.visomega.tv REQUEST_INSTALL_PACKAGES allow`
+5. Make it the screensaver. Google TV hides other apps' screensavers in Settings, so use adb:
 
    ```sh
    adb shell settings put secure screensaver_components dev.bryandebaun.visomega.tv/.OmegaDream
