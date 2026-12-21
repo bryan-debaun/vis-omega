@@ -7,9 +7,11 @@ import com.connectrpc.getOrThrow
 import com.connectrpc.impl.ProtocolClient
 import com.connectrpc.okhttp.ConnectOkHttpClient
 import com.connectrpc.protocols.NetworkProtocol
+import com.google.protobuf.ByteString
 import com.google.protobuf.timestamp
 import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.HubServiceClient
+import dev.bryandebaun.visomega.v1.ReadMealResponse
 import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
 import dev.bryandebaun.visomega.v1.entry
@@ -17,6 +19,7 @@ import dev.bryandebaun.visomega.v1.getCardRequest
 import dev.bryandebaun.visomega.v1.getQuipsRequest
 import dev.bryandebaun.visomega.v1.listTrackersRequest
 import dev.bryandebaun.visomega.v1.logEntryRequest
+import dev.bryandebaun.visomega.v1.readMealRequest
 import dev.bryandebaun.visomega.v1.watchTodayRequest
 import java.time.Instant
 import java.util.UUID
@@ -54,7 +57,14 @@ class Hub(address: String, token: String) {
                 networkProtocol = NetworkProtocol.CONNECT,
                 // Connect's default deadline would cut WatchToday after 10 quiet seconds. A stream
                 // stays open as long as a screen is watching; the read timeout above notices a dead hub.
-                timeoutOracle = { method -> if (method.streamType == StreamType.UNARY) 10.seconds else null },
+                timeoutOracle = { method ->
+                    when {
+                        method.streamType != StreamType.UNARY -> null
+                        // The hub waits on Anthropic for this one, for up to 50 seconds.
+                        method.path.endsWith("/ReadMeal") -> 60.seconds
+                        else -> 10.seconds
+                    }
+                },
             ),
         ),
     )
@@ -96,6 +106,15 @@ class Hub(address: String, token: String) {
 
     /** Ratings for the last two weeks, the resting heart rate, and comparisons with people like you. */
     suspend fun card(): GetCardResponse = client.getCard(getCardRequest {}, headers).getOrThrow()
+
+    /** Calories and protein in a photo of food or a label. Logs nothing. */
+    suspend fun readMeal(jpeg: ByteArray, note: String): ReadMealResponse {
+        val request = readMealRequest {
+            photo = ByteString.copyFrom(jpeg)
+            this.note = note
+        }
+        return client.readMeal(request, headers).getOrThrow()
+    }
 
     /** Today's status now, and again after every change. Ends when the connection drops. */
     fun today(): Flow<WatchTodayResponse> = flow {

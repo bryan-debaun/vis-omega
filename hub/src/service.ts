@@ -5,11 +5,13 @@ import {
   type Entry as EntryMessage,
   EntrySchema,
   type HubService,
+  MealKind,
   MetricKind,
   TrackerState,
 } from '../gen/visomega/v1/hub_pb.js';
 import { facts, MEASURES, ratings, WINDOW_DAYS } from './card.ts';
 import type { ConfigSource } from './config.ts';
+import { type Meal, MealError, type MealReader } from './meal.ts';
 import type { Profile } from './profile.ts';
 import type { Heckler } from './quips.ts';
 import { localDate, type State } from './status.ts';
@@ -24,10 +26,21 @@ export type Deps = {
   now: () => Date;
   /** Who the readings belong to. Without it, the comparisons that need it are left out. */
   profile?: Profile;
+  /** Reads photos of food. Without an API key there is none, and ReadMeal says so. */
+  meals?: MealReader;
 };
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const RESEND_MS = 60_000;
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const MAX_NOTE = 500;
+
+const KINDS: Record<Meal['kind'], MealKind> = {
+  label: MealKind.LABEL,
+  plate: MealKind.PLATE,
+  none: MealKind.NONE,
+};
 
 const STATES: Record<State, TrackerState> = {
   not_started: TrackerState.NOT_STARTED,
@@ -116,11 +129,12 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
   return {
     listTrackers() {
       return {
-        trackers: trackers().map(({ id, name, group, everyDays, metrics }) => ({
+        trackers: trackers().map(({ id, name, group, everyDays, optional, metrics }) => ({
           id,
           name,
           group,
           everyDays,
+          optional: optional ?? false,
           metrics: metrics.map((m) => ({
             id: m.id,
             unit: m.unit,
@@ -216,6 +230,27 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
         facts: facts(readings, profile, to),
         windowDays: WINDOW_DAYS,
       };
+    },
+
+    async readMeal({ photo, note }, context) {
+      const { meals } = deps;
+      if (!meals) {
+        throw new ConnectError(
+          "Set ANTHROPIC_API_KEY in the hub's .env to read photos.",
+          Code.FailedPrecondition,
+        );
+      }
+      if (photo[0] !== 0xff || photo[1] !== 0xd8) throw invalid('photo must be a JPEG');
+      if (photo.length > MAX_PHOTO_BYTES) throw invalid('photo must be 5 MB or smaller');
+      if (note.length > MAX_NOTE) throw invalid(`note must be ${MAX_NOTE} characters or fewer`);
+      try {
+        const { meal, usage } = await meals.read(photo, note.trim(), context.signal);
+        await store.addMealRead(usage);
+        return { ...meal, kind: KINDS[meal.kind] };
+      } catch (error) {
+        if (error instanceof MealError) throw new ConnectError(error.message, Code.Aborted);
+        throw error;
+      }
     },
   };
 }

@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { watchConfig } from './config.ts';
+import { anthropicMeals } from './meal.ts';
 import { readProfile } from './profile.ts';
 import { Heckler } from './quips.ts';
 import { startServer } from './server.ts';
@@ -11,6 +12,8 @@ if (token.length < 16) throw new Error('HUB_TOKEN must be at least 16 characters
 const timeZone = process.env.HUB_TZ || 'America/Chicago';
 localDate(new Date(), timeZone); // Throws now if the time zone is misspelled.
 const profile = readProfile(process.env);
+
+const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
 
 const config = watchConfig();
 const pool = new pg.Pool();
@@ -24,6 +27,7 @@ const server = await startServer({
   timeZone,
   now: () => new Date(),
   ...(profile ? { profile } : {}),
+  ...(apiKey ? { meals: anthropicMeals(apiKey) } : {}),
   token,
   host: process.env.HUB_HOST || '127.0.0.1',
   port: 8080,
@@ -33,6 +37,7 @@ console.log(`hub ready: web ${server.port}, gRPC ${server.grpcPort}, time zone $
 console.log(
   profile ? 'profile set: comparisons on' : 'no profile in .env: only the step comparison',
 );
+console.log(apiKey ? 'meal photos on' : 'no ANTHROPIC_API_KEY in .env: meal photos off');
 
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

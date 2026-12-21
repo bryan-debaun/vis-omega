@@ -189,6 +189,14 @@ export class Store {
     return [...best].map(([date, value]) => ({ date, value }));
   }
 
+  /** Keeps what a photo cost to read, so the real price can be added up. */
+  async addMealRead(u: { model: string; inputTokens: number; outputTokens: number }) {
+    await this.#pool.query(
+      'insert into meal_reads (model, input_tokens, output_tokens) values ($1, $2, $3)',
+      [u.model, u.inputTokens, u.outputTokens],
+    );
+  }
+
   async #insert(sql: string, values: unknown[]): Promise<pg.QueryResult> {
     try {
       return await this.#pool.query(sql, values);
