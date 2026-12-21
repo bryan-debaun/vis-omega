@@ -7,7 +7,24 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TrackerTextTest {
-    private fun label(id: String, unit: String) = TrackerText.label(metric { this.id = id; this.unit = unit })
+    private val miles = TrackerText(miles = true)
+    private val km = TrackerText(miles = false)
+    private val distance = metric { id = "distance"; unit = "km" }
+
+    private fun label(id: String, unit: String) = miles.label(metric { this.id = id; this.unit = unit })
+
+    @Test
+    fun `distance is typed and shown in the chosen unit, and kept in kilometers`() {
+        assertEquals("Distance (mi)", miles.label(distance))
+        assertEquals("Distance (km)", km.label(distance))
+        assertEquals(5.0, km.stored(distance, 5.0), 0.0)
+        assertEquals(8.04672, miles.stored(distance, 5.0), 1e-9)
+        assertEquals("5 mi", miles.amount(distance, miles.stored(distance, 5.0)))
+        assertEquals("3.1 mi", miles.amount(distance, 5.0))
+        assertEquals("5 km", km.amount(distance, 5.0))
+        val weight = metric { id = "weight"; unit = "lb" }
+        assertEquals("150.5 lb", miles.amount(weight, miles.stored(weight, 150.5)))
+    }
 
     @Test
     fun `a label does not repeat itself`() {
@@ -38,7 +55,7 @@ class TrackerTextTest {
         )
         assertEquals(
             listOf("Running: 30 min · 5 km", "Soccer: 60 min"),
-            TrackerText.activities(workout, entries),
+            km.activities(workout, entries),
         )
     }
 }

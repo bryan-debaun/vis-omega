@@ -113,6 +113,7 @@ private fun App(model: AppModel = viewModel()) {
 private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit, onMeal: () -> Unit) {
     var logging by remember { mutableStateOf<Tracker?>(null) }
     val statuses = state.today?.statusesList.orEmpty().associateBy { it.trackerId }
+    val text = TrackerText(state.miles)
     val context = LocalContext.current
     var allowedAsleep by remember { mutableStateOf(BackgroundAccess.allowed(context)) }
     // Checked again on the way back from Android's dialog.
@@ -149,7 +150,8 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit,
                 TrackerCard(
                     tracker,
                     statuses[tracker.id],
-                    TrackerText.activities(tracker, state.today?.entriesList.orEmpty()),
+                    text,
+                    text.activities(tracker, state.today?.entriesList.orEmpty()),
                     onLog = { logging = tracker },
                     onPhoto = onMeal.takeIf { tracker.id == Meals.TRACKER },
                 )
@@ -178,7 +180,7 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit,
     }
 
     logging?.let { tracker ->
-        LogDialog(tracker, onDismiss = { logging = null }, onLog = { values, activity ->
+        LogDialog(tracker, text, onDismiss = { logging = null }, onLog = { values, activity ->
             model.log(tracker.id, values, activity)
             logging = null
         })
@@ -189,6 +191,7 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit,
 private fun TrackerCard(
     tracker: Tracker,
     status: TrackerStatus?,
+    text: TrackerText,
     activities: List<String>,
     onLog: () -> Unit,
     onPhoto: (() -> Unit)? = null,
@@ -206,7 +209,7 @@ private fun TrackerCard(
         else -> "…" to Color(0xFF9E9E9E)
     }
     val values = tracker.metricsList.mapNotNull { m ->
-        status?.valuesMap?.get(m.id)?.let { "${number(it)} ${m.unit}" }
+        status?.valuesMap?.get(m.id)?.let { text.amount(m, it) }
     }
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -228,13 +231,14 @@ private fun TrackerCard(
 @Composable
 private fun LogDialog(
     tracker: Tracker,
+    text: TrackerText,
     onDismiss: () -> Unit,
     onLog: (values: Map<String, Double>, activity: String) -> Unit,
 ) {
     var activity by remember { mutableStateOf("") }
     val typed = remember { mutableStateMapOf<String, String>() }
     val values = tracker.metricsList.mapNotNull { m ->
-        typed[m.id]?.toDoubleOrNull()?.takeIf { it > 0 }?.let { m.id to it }
+        typed[m.id]?.toDoubleOrNull()?.takeIf { it > 0 }?.let { m.id to text.stored(m, it) }
     }.toMap()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -257,7 +261,7 @@ private fun LogDialog(
                     OutlinedTextField(
                         value = typed[metric.id].orEmpty(),
                         onValueChange = { typed[metric.id] = it },
-                        label = { Text(TrackerText.label(metric)) },
+                        label = { Text(text.label(metric)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
@@ -327,6 +331,16 @@ private fun SettingsScreen(state: UiState, model: AppModel, onDone: () -> Unit) 
                 onClick = { model.connect(address, token.ifBlank { Settings(context).token }) },
             ) { Text("Connect") }
             if (state.configured) OutlinedButton(onClick = onDone) { Text("Done") }
+        }
+
+        Text(
+            "Distance",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(state.miles, onClick = { model.useMiles(true) }, label = { Text("Miles") })
+            FilterChip(!state.miles, onClick = { model.useMiles(false) }, label = { Text("Kilometers") })
         }
 
         Text(

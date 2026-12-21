@@ -31,6 +31,7 @@ data class UiState(
     val today: WatchTodayResponse? = null,
     val card: GetCardResponse? = null,
     val quip: String? = null,
+    val miles: Boolean = true,
     val syncing: Boolean = false,
     val syncReport: String = "",
     val message: String? = null,
@@ -52,7 +53,12 @@ data class MealState(
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val settings = Settings(app)
     private val _state = MutableStateFlow(
-        UiState(settings.configured, settings.address, syncReport = settings.lastSyncReport),
+        UiState(
+            settings.configured,
+            settings.address,
+            miles = settings.miles,
+            syncReport = settings.lastSyncReport,
+        ),
     )
     val state: StateFlow<UiState> = _state
     private var watching: Job? = null
@@ -129,6 +135,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(message = "Not logged. ${describe(e)}") }
             }
         }
+    }
+
+    fun useMiles(miles: Boolean) {
+        settings.miles = miles
+        _state.update { it.copy(miles = miles) }
     }
 
     fun syncNow() {
