@@ -23,16 +23,9 @@ class TvSettings(context: Context) {
     /** Leaves out the swearing, for a TV that guests or kids watch. */
     val clean: Boolean get() = prefs.getBoolean("clean", false)
 
-    var lastBoard: Board
-        get() = Board(
-            summary = prefs.getString("summary", null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty(),
-            quips = prefs.getString("quips", null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty(),
-            live = false,
-        )
-        set(board) = prefs.edit()
-            .putString("summary", board.summary.joinToString("\n"))
-            .putString("quips", board.quips.joinToString("\n"))
-            .apply()
+    var lastCard: Card
+        get() = Card.fromJson(prefs.getString("card", null))
+        set(card) = prefs.edit().putString("card", card.toJson()).apply()
 
     companion object {
         const val DEFAULT_ADDRESS = "http://192.168.1.104:8080"
@@ -41,15 +34,15 @@ class TvSettings(context: Context) {
 
 /**
  * Follows the hub only while the screensaver is showing: today's status as it changes, and a
- * fresh batch of insults after each change and every few minutes. Reconnects if it drops.
+ * fresh card and batch of insults after each change and every few minutes. Reconnects if it drops.
  */
-class HubFeed(context: Context, private val onBoard: (Board) -> Unit) {
+class HubFeed(context: Context, private val onCard: (Card) -> Unit) {
     private val settings = TvSettings(context.applicationContext)
     private var scope: CoroutineScope? = null
 
     fun start() {
         stop()
-        onBoard(settings.lastBoard)
+        onCard(settings.lastCard)
         if (settings.token.isEmpty()) return
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { this.scope = it }
         scope.launch { follow() }
@@ -62,22 +55,24 @@ class HubFeed(context: Context, private val onBoard: (Board) -> Unit) {
 
     private suspend fun CoroutineScope.follow() {
         val hub = Hub(settings.address, settings.token)
-        var summary = settings.lastBoard.summary
         var refresher: Job? = null
         while (isActive) {
             try {
-                val names = hub.trackers().associate { it.id to it.name }
+                val trackers = hub.trackers().associateBy { it.id }
                 hub.today().collect { today ->
-                    summary = Summary.lines(
-                        today.statusesList.map { Item(names[it.trackerId] ?: it.trackerId, it.state, it.daysOff) },
-                    )
-                    publish(hub, summary)
-                    // Something changed, so the old lines may be about things that are done now.
+                    val items = today.statusesList.map {
+                        val tracker = trackers[it.trackerId]
+                        Item(tracker?.name ?: it.trackerId, tracker?.group.orEmpty(), it.state, it.daysOff)
+                    }
+                    val date = today.date
+                    val flags = Labels.flags(items)
+                    publish(hub, date, flags)
+                    // Something changed, so the ratings and lines may be out of date.
                     refresher?.cancel()
                     refresher = launch {
                         while (isActive) {
-                            delay(QUIP_REFRESH_MS)
-                            publish(hub, summary)
+                            delay(REFRESH_MS)
+                            publish(hub, date, flags)
                         }
                     }
                 }
@@ -86,23 +81,34 @@ class HubFeed(context: Context, private val onBoard: (Board) -> Unit) {
             } catch (e: Exception) {
                 Log.i(TAG, "hub unreachable: ${e.message}")
                 refresher?.cancel()
-                onBoard(settings.lastBoard)
+                onCard(settings.lastCard)
             }
             delay(RETRY_MS)
         }
     }
 
-    private suspend fun publish(hub: Hub, summary: List<String>) {
+    /** Whatever fails to arrive is kept from the last card, so one slow call doesn't blank the screen. */
+    private suspend fun publish(hub: Hub, date: String, flags: Map<String, String>) {
+        val last = settings.lastCard
+        val scores = runCatching { hub.card() }.onFailure { Log.i(TAG, "no card: ${it.message}") }.getOrNull()
         val quips = runCatching { hub.quips(QUIP_BATCH, settings.clean) }.getOrNull()
-        val board = Board(summary, quips ?: settings.lastBoard.quips, live = true)
-        settings.lastBoard = board
-        onBoard(board)
+        var card = last.copy(date = date, flags = flags, quips = quips ?: last.quips, live = true)
+        if (scores != null) {
+            card = card.copy(
+                overall = scores.overall,
+                groups = scores.groupsList.map { Rating(it.group, it.rating) },
+                restingBpm = scores.restingBpm,
+                facts = scores.factsList.map { FactLine(it.versus, it.headline, it.text, it.source) },
+            )
+        }
+        settings.lastCard = card
+        onCard(card)
     }
 
     private companion object {
         const val TAG = "VisOmega"
         const val QUIP_BATCH = 8
-        const val QUIP_REFRESH_MS = 5 * 60_000L
+        const val REFRESH_MS = 5 * 60_000L
         const val RETRY_MS = 15_000L
     }
 }

@@ -10,7 +10,7 @@ Early days: the phone and TV apps both talk to the hub. The look is a placeholde
 | [`hub/`](hub) | The server (TypeScript, ConnectRPC, Postgres). Keeps every tracker and entry, streams today's status, and picks the insults. |
 | [`proto/`](proto/visomega/v1/hub.proto) | The contract between the hub and every device. |
 | [`phone/`](phone) | Android app (Kotlin, Compose). Shows today's status live from the hub, logs anything by hand, and sends workouts, sleep, weight, steps, resting heart rate and HRV from Health Connect to the hub about every 15 minutes on Wi-Fi. |
-| [`tv/`](tv) | Android TV screensaver (Kotlin). Shows today's status and the hub's insults, live while it's on screen, and the last ones it got if the hub is off. Warning: they swear. |
+| [`tv/`](tv) | Android TV screensaver (Kotlin). The Ω card: an Ω that beats at your resting heart rate, wedges and sports-card ratings for each group, how you compare with people like you, and the hub's insults. Live while it's on screen; the last card it got if the hub is off. Warning: the insults swear. |
 | [`client/`](client) | The hub client both apps share, generated from `proto/`. |
 | [`docs/ideas.md`](docs/ideas.md) | Where this is going. |
 
@@ -125,4 +125,19 @@ Needs Android TV or Google TV, on the same network as the hub.
    `adb shell settings put secure screensaver_components com.google.android.apps.tv.dreamx/.service.Backdrop`
 
 It connects to the hub only while it's showing. Opening **Vis Omega** from the TV's apps shows the
-same picture, for a quick check.
+same picture, for a quick check. With **Remove animations** on in the TV's accessibility settings,
+the Ω holds still.
+
+### Try it on an emulator first
+
+To see a change without walking to the TV, run it on an Android TV emulator on the Mac. Use the
+Google TV image for the TV's Android version (14 is API 34):
+
+```sh
+sdkmanager "system-images;android-34;google-tv;arm64-v8a" emulator
+avdmanager create avd -n VisOmega_TV -k "system-images;android-34;google-tv;arm64-v8a" -d tv_1080p
+emulator -avd VisOmega_TV &
+```
+
+Then do steps 2 and 3 above with `adb -s emulator-5554`, and open **Vis Omega**. The emulator
+reaches the hub at the Mac's own address, as the TV does.

@@ -14,7 +14,7 @@ class OmegaDream : DreamService() {
         isInteractive = false
         isFullscreen = true
         scene = SceneView(this)
-        feed = HubFeed(this) { scene.board = it }
+        feed = HubFeed(this) { scene.card = it }
         setContentView(scene)
     }
 
@@ -37,7 +37,7 @@ class PreviewActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val scene = SceneView(this)
-        feed = HubFeed(this) { scene.board = it }
+        feed = HubFeed(this) { scene.card = it }
         setContentView(scene)
     }
 
