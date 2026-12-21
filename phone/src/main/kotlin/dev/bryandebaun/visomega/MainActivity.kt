@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -109,6 +110,13 @@ private fun App(model: AppModel = viewModel()) {
 private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit, onMeal: () -> Unit) {
     var logging by remember { mutableStateOf<Tracker?>(null) }
     val statuses = state.today?.statusesList.orEmpty().associateBy { it.trackerId }
+    val context = LocalContext.current
+    var allowedAsleep by remember { mutableStateOf(BackgroundAccess.allowed(context)) }
+    // Checked again on the way back from Android's dialog.
+    LifecycleResumeEffect(Unit) {
+        allowedAsleep = BackgroundAccess.allowed(context)
+        onPauseOrDispose { }
+    }
 
     Column(
         Modifier.safeDrawingPadding().padding(20.dp).verticalScroll(rememberScrollState()),
@@ -148,6 +156,15 @@ private fun TodayScreen(state: UiState, model: AppModel, onSettings: () -> Unit,
             state.syncReport.ifEmpty { "Health Connect has not been synced yet." },
             style = MaterialTheme.typography.bodySmall,
         )
+        if (!allowedAsleep) {
+            Text(
+                "The 9 PM sync can fail while the phone is asleep, because Android blocks this app's network.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedButton(onClick = { context.startActivity(BackgroundAccess.request(context)) }) {
+                Text("Allow syncing while asleep")
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = !state.syncing, onClick = model::syncNow) {
                 Text(if (state.syncing) "Syncing…" else "Sync Health Connect")
@@ -300,6 +317,10 @@ private fun SettingsScreen(state: UiState, model: AppModel, onDone: () -> Unit) 
                     "and between 9 and 10 PM even if the phone is asleep.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            val nightly = remember { Settings(context).nightlyReport }
+            if (nightly.isNotEmpty()) {
+                Text("Last 9 PM sync: $nightly", style = MaterialTheme.typography.bodySmall)
+            }
             Button(onClick = { askPermission.launch(HealthSync.PERMISSIONS) }) {
                 Text("Allow Health Connect")
             }

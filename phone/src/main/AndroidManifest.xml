@@ -11,6 +11,12 @@
     <!-- A restart clears the 9 PM sync, so it is set again afterwards. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!--
+      Android cuts off background network for an app you rarely open, which stops the 9 PM sync.
+      This lets the app ask to be left out of that. You decide in the dialog it shows.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <!-- Read-only: the app never writes to Health Connect. -->
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <uses-permission android:name="android.permission.health.READ_STEPS" />
