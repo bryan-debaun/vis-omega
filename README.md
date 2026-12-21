@@ -45,6 +45,10 @@ is wrong, the hub keeps the last good version and says what in its log
 (`docker compose logs --tail 20 hub`). At startup, a mistake stops the hub instead.
 
 - `everyDays` is how often it should happen: 1 is daily, 7 is weekly.
+- Something you do every day without logging it goes in `HUB_DAILY` in `.env`, such as
+  `HUB_DAILY=water.volume=100`. It counts as done each day and in the ratings, but no entry is
+  stored. Logging that tracker by hand replaces the amount for that day. Run
+  `docker compose up -d hub` after changing it.
 - `optional: true` keeps a tracker for its numbers only: it is never due or overdue, and is left
   out of the ratings.
 - `kind` is `sum` if entries add up over a day, or `latest` if the newest one is the value.
