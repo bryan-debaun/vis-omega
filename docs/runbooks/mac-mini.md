@@ -92,6 +92,7 @@ Run these from the `vis-omega` folder.
 | Task | Command |
 | --- | --- |
 | Update to the latest version | `git pull && docker compose up -d --build --wait` |
+| Send new versions to the phone and TV | `scripts/publish-apps.sh`, after updating the hub |
 | See if it is running | `docker compose ps` |
 | Read the log | `docker compose logs --tail 50 hub` |
 | Change how often something is due | Edit `everyDays` in `hub/config/trackers.json` and save. No restart. |
