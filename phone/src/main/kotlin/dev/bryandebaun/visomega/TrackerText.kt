@@ -20,10 +20,12 @@ class TrackerText(private val miles: Boolean) {
     }
 
     /** An amount from the hub, such as "3.1 mi". */
-    fun amount(metric: Metric, stored: Double): String {
+    fun amount(metric: Metric, stored: Double): String = "${number(shown(metric, stored))} ${unit(metric)}"
+
+    /** An amount from the hub in the unit typed, rounded so 5 miles does not come back as 5.0001. */
+    fun shown(metric: Metric, stored: Double): Double {
         val shown = if (inMiles(metric)) stored / KM_PER_MILE else stored
-        // Rounded first, so 5 miles does not come back as "5.0" after the trip through kilometers.
-        return "${number(Math.round(shown * 10) / 10.0)} ${unit(metric)}"
+        return Math.round(shown * 10) / 10.0
     }
 
     /** Today's amount on a card, such as "62 of 100 g" when the hub has a target for the day. */

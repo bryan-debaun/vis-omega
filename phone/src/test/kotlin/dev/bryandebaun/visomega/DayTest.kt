@@ -5,6 +5,7 @@ import dev.bryandebaun.visomega.v1.Entry
 import dev.bryandebaun.visomega.v1.entry
 import dev.bryandebaun.visomega.v1.metric
 import dev.bryandebaun.visomega.v1.tracker
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -130,6 +131,29 @@ class DayTest {
         val e = ate("12:00", "calories", 1.0)
         assertEquals(Day.moveId(e, Meal.DINNER), Day.moveId(e, Meal.DINNER))
         assertFalse(Day.moveId(e, Meal.DINNER) == Day.moveId(e, Meal.LUNCH))
+    }
+
+    @Test
+    fun `a food eaten again in another amount keeps what one serving was`() {
+        val bowl = ate("12:30", "calories", 1240.0, name = "Chicken bowl")
+        assertEquals(620.0, Day.scaled(bowl, 1.0), 0.0)
+        assertEquals(310.0, Day.scaled(bowl, 0.5), 0.0)
+    }
+
+    @Test
+    fun `a new time stays on the same day`() {
+        val lunch = Instant.ofEpochSecond(at("12:30").seconds)
+        val earlier = Day.sameDay(lunch, zone, LocalTime.of(11, 5))
+        assertEquals(LocalDate.of(2026, 12, 21).atTime(11, 5).atZone(zone).toInstant(), earlier)
+    }
+
+    @Test
+    fun `the same change twice sends the same id, and another change a new one`() {
+        val e = ate("12:00", "calories", 300.0)
+        val now = Instant.ofEpochSecond(at("12:00").seconds)
+        assertEquals(Day.editId(e, 350.0, 0.0, now), Day.editId(e, 350.0, 0.0, now))
+        assertFalse(Day.editId(e, 350.0, 0.0, now) == Day.editId(e, 400.0, 0.0, now))
+        assertFalse(Day.editId(e, 350.0, 0.0, now) == Day.editId(e, 350.0, 0.0, now.plusSeconds(60)))
     }
 
     private var count = 0
