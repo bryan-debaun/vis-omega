@@ -120,7 +120,7 @@ fun FoodsScreen(state: UiState, model: AppModel, onDone: () -> Unit) {
                 logging = null
                 editing = food
             },
-            onLog = { id, servings -> model.logFood(id, food, servings, onSaved = onDone) },
+            onLog = { id, servings, meal -> model.logFood(id, food, servings, meal, onSaved = onDone) },
         )
     }
     editing?.let { food ->
@@ -140,11 +140,12 @@ private fun AgainDialog(
     saving: Boolean,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
-    onLog: (id: String, servings: Double) -> Unit,
+    onLog: (id: String, servings: Double, meal: Meal) -> Unit,
 ) {
     // Names this helping, so tapping Log again after a failure counts once.
     val id = remember { UUID.randomUUID().toString() }
     var typed by remember { mutableStateOf("1") }
+    var meal by remember { mutableStateOf(Meal.now()) }
     val servings = typed.toDoubleOrNull()?.takeIf(Entries::usable)
     val ready = servings != null && Foods.amounts(food, servings).any { it.first == "calories" }
     AlertDialog(
@@ -152,6 +153,7 @@ private fun AgainDialog(
         title = { Text(food.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MealChips(meal) { meal = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in listOf("0.5", "1", "2")) {
                         FilterChip(typed == choice, onClick = { typed = choice }, label = { Text(choice) })
@@ -163,7 +165,7 @@ private fun AgainDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = ready && !saving, onClick = { servings?.let { onLog(id, it) } }) { Text("Log") }
+            TextButton(enabled = ready && !saving, onClick = { servings?.let { onLog(id, it, meal) } }) { Text("Log") }
         },
         dismissButton = {
             TextButton(onClick = onEdit) { Text("Edit") }

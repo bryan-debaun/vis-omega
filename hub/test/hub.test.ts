@@ -522,6 +522,36 @@ describe('foods to log again', () => {
   });
 });
 
+describe('meals', () => {
+  const calories = (meal: string, id = randomUUID()) => ({
+    id,
+    trackerId: 'food',
+    metricId: 'calories',
+    value: 300,
+    source: 'phone',
+    occurredAt: timestampFromDate(now),
+    meal,
+  });
+
+  it('keeps the meal an entry was put in, and moves it to another', async () => {
+    const first = await hub.logEntry({ entry: calories('breakfast') });
+    expect((await today()).entries).toMatchObject([{ meal: 'breakfast' }]);
+    await hub.logEntry({ entry: calories('lunch'), replaces: first.entry?.id });
+    expect((await today()).entries).toMatchObject([{ meal: 'lunch', value: 300 }]);
+    expect((await statusOf('food'))?.values).toEqual({ calories: 300 });
+  });
+
+  it('leaves the meal empty when none was chosen', async () => {
+    await hub.logEntry({ entry: calories('') });
+    expect((await today()).entries).toMatchObject([{ meal: '' }]);
+  });
+
+  it('refuses a meal it does not know', async () => {
+    expect(await codeOf(hub.logEntry({ entry: calories('brunch') }))).toBe('InvalidArgument');
+    expect(await codeOf(hub.logEntry({ entry: calories('Lunch') }))).toBe('InvalidArgument');
+  });
+});
+
 describe('new versions of the apps', () => {
   const apk = Buffer.from('not really an APK');
   const publish = async (release: object) => {

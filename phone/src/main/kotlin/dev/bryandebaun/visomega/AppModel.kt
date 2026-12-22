@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.connectrpc.Code
 import com.connectrpc.ConnectException
 import dev.bryandebaun.visomega.v1.AppRelease
+import dev.bryandebaun.visomega.v1.Entry
 import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.ReadMealResponse
@@ -174,14 +175,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Logs each metric and amount as its own entry, so every set is kept. */
-    fun log(trackerId: String, amounts: List<Pair<String, Double>>, activity: String = "") {
+    /**
+     * Logs each metric and amount as its own entry, so every set is kept. They share one time, so
+     * the day's list shows them together.
+     */
+    fun log(trackerId: String, amounts: List<Pair<String, Double>>, activity: String = "", meal: Meal? = null) {
         viewModelScope.launch {
             var sent = 0
             try {
                 val hub = settings.hub()
+                val now = Instant.now()
                 for ((metricId, value) in amounts) {
-                    hub.logNow(trackerId, metricId, value, activity)
+                    hub.log(
+                        Draft(
+                            UUID.randomUUID().toString(), trackerId, metricId, value, now, "phone", activity,
+                            meal = meal?.id.orEmpty(),
+                        ),
+                    )
                     sent++
                 }
                 _state.update { it.copy(message = "Logged.") }
@@ -191,6 +201,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(message = "${if (sent == 0) "Not logged" else "Only the first $sent of ${amounts.size} were logged"}. ${describe(e)}") }
             }
         }
+    }
+
+    /** Puts what was logged together in another meal. The old entries stay, but stop counting. */
+    fun moveToMeal(entries: List<Entry>, meal: Meal, onMoved: () -> Unit) = foodWork {
+        val hub = settings.hub()
+        for (e in entries) {
+            hub.log(
+                Draft(
+                    Day.moveId(e, meal), e.trackerId, e.metricId, e.value,
+                    Instant.ofEpochSecond(e.occurredAt.seconds, e.occurredAt.nanos.toLong()), e.source,
+                    e.activity, e.foodId, e.servings, meal.id,
+                ),
+                replaces = e.id,
+            )
+        }
+        onMoved()
+    }
+
+    /** Takes what was logged together off today. */
+    fun remove(entries: List<Entry>, onRemoved: () -> Unit) = foodWork {
+        val hub = settings.hub()
+        for (e in entries) hub.undo(Day.removeId(e), e.id)
+        say("Removed.")
+        onRemoved()
     }
 
     fun useMiles(miles: Boolean) {
@@ -234,18 +268,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun saveMeal(name: String, calories: Double, protein: Double?, onSaved: () -> Unit) {
+    fun saveMeal(name: String, calories: Double, protein: Double?, inMeal: Meal, onSaved: () -> Unit) {
         val meal = _state.value.meal
         if (meal.saving) return
         mealWork(meal.copy(saving = true, problem = null)) {
-            logNew(meal.id, name, calories, protein)
+            logNew(meal.id, name, calories, protein, inMeal)
             say("Logged.")
             onSaved()
         }
     }
 
     /** Remembers a new food and logs one of it. The same [id] again changes nothing. */
-    private suspend fun logNew(id: String, name: String, calories: Double, protein: Double?) {
+    private suspend fun logNew(id: String, name: String, calories: Double, protein: Double?, meal: Meal) {
         val saved = settings.hub().saveFood(
             food {
                 this.id = Entries.id("food", id)
@@ -254,17 +288,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 proteinG = protein ?: 0.0
             },
         )
-        eat(id, saved, 1.0)
+        eat(id, saved, 1.0, meal)
     }
 
-    private suspend fun eat(id: String, food: Food, servings: Double) {
+    private suspend fun eat(id: String, food: Food, servings: Double, meal: Meal) {
         val hub = settings.hub()
         val now = Instant.now()
         for ((metric, value) in Foods.amounts(food, servings)) {
             hub.log(
                 Draft(
                     Entries.id("meal", id, metric), Meals.TRACKER, metric, value, now, "phone",
-                    foodId = food.id, servings = servings,
+                    foodId = food.id, servings = servings, meal = meal.id,
                 ),
             )
         }
@@ -285,15 +319,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Logs [servings] of a food from the list. The same [id] again counts once. */
-    fun logFood(id: String, food: Food, servings: Double, onSaved: () -> Unit) = foodWork {
-        eat(id, food, servings)
+    fun logFood(id: String, food: Food, servings: Double, meal: Meal, onSaved: () -> Unit) = foodWork {
+        eat(id, food, servings, meal)
         say("Logged.")
         onSaved()
     }
 
     /** Logs a food typed in by hand, and remembers it. */
-    fun logNamedFood(id: String, name: String, calories: Double, protein: Double?, onSaved: () -> Unit) = foodWork {
-        logNew(id, name, calories, protein)
+    fun logNamedFood(id: String, name: String, calories: Double, protein: Double?, meal: Meal, onSaved: () -> Unit) = foodWork {
+        logNew(id, name, calories, protein, meal)
         say("Logged.")
         onSaved()
     }

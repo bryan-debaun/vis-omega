@@ -18,6 +18,8 @@ export type Entry = {
   /** Empty when it was only numbers. */
   foodId: string;
   servings: number;
+  /** Breakfast, lunch, dinner or snack, when it was chosen. Empty otherwise. */
+  meal: string;
 };
 /** An entry read back, with its food's name as it is now. */
 export type StoredEntry = Entry & { foodName: string };
@@ -40,6 +42,7 @@ export class ReplaceError extends Error {}
 const ENTRY = `id, tracker_id as "trackerId", metric_id as "metricId", value,
   occurred_at as "occurredAt", source, coalesce(activity, '') as activity,
   coalesce(food_id::text, '') as "foodId", coalesce(servings, 0) as servings,
+  coalesce(meal, '') as meal,
   coalesce((select name from foods where foods.id = food_id), '') as "foodName"`;
 const FOOD = 'id, name, calories, protein as "proteinG"';
 
@@ -86,8 +89,8 @@ export class Store {
     await this.#insert(
       `insert into entries
          (id, tracker_id, metric_id, value, occurred_at, local_date, source, replaces, activity,
-          food_id, servings)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) on conflict (id) do nothing`,
+          food_id, servings, meal)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) on conflict (id) do nothing`,
       [
         entry.id,
         entry.trackerId,
@@ -100,6 +103,7 @@ export class Store {
         entry.activity || null,
         entry.foodId || null,
         entry.foodId ? entry.servings : null,
+        entry.meal || null,
       ],
     );
     const stored = await this.#pool.query<StoredEntry>(

@@ -1,0 +1,261 @@
+package dev.bryandebaun.visomega
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.bryandebaun.visomega.v1.Entry
+import dev.bryandebaun.visomega.v1.Tracker
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+/** The meals food can be put in. [id] is what the hub keeps. */
+enum class Meal(val id: String, val label: String) {
+    BREAKFAST("breakfast", "Breakfast"),
+    LUNCH("lunch", "Lunch"),
+    DINNER("dinner", "Dinner"),
+    SNACK("snack", "Snack"),
+    ;
+
+    companion object {
+        fun of(id: String): Meal? = entries.firstOrNull { it.id == id }
+
+        /** A guess from the clock, for food nobody put in a meal: late at night is a snack. */
+        fun at(time: LocalTime): Meal = when (time.hour) {
+            in 4..10 -> BREAKFAST
+            in 11..15 -> LUNCH
+            in 16..21 -> DINNER
+            else -> SNACK
+        }
+
+        /** The guess for food logged now. */
+        fun now(): Meal = at(LocalTime.now())
+    }
+}
+
+/** What one tap of Log made: a food's calories and protein, or a few sets, logged together. */
+data class Logged(val entries: List<Entry>) {
+    private val first = entries.first()
+    val at: Instant = Instant.ofEpochSecond(first.occurredAt.seconds)
+    val foodName: String get() = first.foodName
+    val servings: Double get() = first.servings
+    val activity: String get() = first.activity
+
+    /** Only what was typed on a phone can be changed here; Health Connect would disagree. */
+    val byHand: Boolean get() = entries.all { it.source == "phone" }
+
+    fun meal(zone: ZoneId): Meal = Meal.of(first.meal) ?: Meal.at(at.atZone(zone).toLocalTime())
+
+    fun total(metricId: String): Double = entries.filter { it.metricId == metricId }.sumOf { it.value }
+}
+
+/** A tracker's day, entry by entry. Plain functions, so they can be tested. */
+object Day {
+    /**
+     * Today's entries for [trackerId], newest first, put back together into what was logged at
+     * once. Entries logged in the same second, with the same food, meal and activity, belong together.
+     */
+    fun logged(trackerId: String, entries: List<Entry>): List<Logged> =
+        entries.filter { it.trackerId == trackerId }
+            .groupBy { listOf(it.occurredAt.seconds, it.foodId, it.meal, it.activity) }
+            .values.map(::Logged)
+
+    /** Food by meal, in the order meals are eaten, leaving out the empty ones. */
+    fun meals(logged: List<Logged>, zone: ZoneId): List<Pair<Meal, List<Logged>>> {
+        val byMeal = logged.groupBy { it.meal(zone) }
+        return Meal.entries.mapNotNull { meal -> byMeal[meal]?.let { meal to it } }
+    }
+
+    /** "Chicken bowl × 2", or just the numbers when no name was given. */
+    fun title(logged: Logged, tracker: Tracker, text: TrackerText): String {
+        if (logged.foodName.isNotEmpty()) {
+            val times = if (logged.servings == 1.0 || logged.servings == 0.0) "" else " × ${Foods.amount(logged.servings)}"
+            return logged.foodName + times
+        }
+        return if (logged.activity.isNotEmpty()) TrackerText.capital(logged.activity) else tracker.name
+    }
+
+    /** "620 kcal · 40 g", or "Pull-ups: 10, 10, 8" when one metric was logged more than once. */
+    fun amounts(logged: Logged, tracker: Tracker, text: TrackerText): String =
+        tracker.metricsList.mapNotNull { m ->
+            val values = logged.entries.filter { it.metricId == m.id }.map { it.value }
+            when {
+                values.isEmpty() -> null
+                values.size == 1 -> text.amount(m, values.single())
+                else -> "${text.label(m)}: ${values.asReversed().joinToString { number(it) }}"
+            }
+        }.joinToString(" · ")
+
+    /** Totals for a group of logged things, such as a meal: "820 kcal · 45 g". */
+    fun totals(logged: List<Logged>, tracker: Tracker, text: TrackerText): String =
+        tracker.metricsList.mapNotNull { m ->
+            logged.sumOf { it.total(m.id) }.takeIf { it > 0 }?.let { text.amount(m, it) }
+        }.joinToString(" · ")
+
+    /** Ids for moving an entry, so trying again after a failure moves it once. */
+    fun moveId(entry: Entry, meal: Meal): String = Entries.id("move", entry.id, meal.id)
+
+    fun removeId(entry: Entry): String = Entries.id("remove", entry.id)
+}
+
+private val clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+
+/** Everything logged today for one tracker, and for food, meal by meal. */
+@Composable
+fun DayScreen(state: UiState, model: AppModel, tracker: Tracker, onDone: () -> Unit) {
+    BackHandler(onBack = onDone)
+    val text = TrackerText(state.miles)
+    val zone = ZoneId.systemDefault()
+    val logged = Day.logged(tracker.id, state.today?.entriesList.orEmpty())
+    var open by remember { mutableStateOf<Logged?>(null) }
+
+    Column(
+        Modifier.safeDrawingPadding().padding(20.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(tracker.name, style = MaterialTheme.typography.headlineMedium)
+        Text(
+            if (logged.isEmpty()) "Nothing logged today." else "Today: ${Day.totals(logged, tracker, text)}",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (tracker.id == Meals.TRACKER) {
+            for ((meal, eaten) in Day.meals(logged, zone)) {
+                Text(
+                    "${meal.label} · ${Day.totals(eaten, tracker, text)}",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                for (item in eaten) LoggedRow(item, tracker, text, zone) { open = item }
+            }
+            if (logged.isNotEmpty()) {
+                Text(
+                    "Food goes in a meal by the time it was logged, unless you pick one. Tap it to move it.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        } else {
+            for (item in logged) LoggedRow(item, tracker, text, zone) { open = item }
+        }
+        TextButton(onClick = onDone) { Text("Back") }
+    }
+
+    open?.let { item ->
+        // The list moves under an open dialog, so it keeps the newest copy of what it shows.
+        val ids = item.entries.map { it.id }
+        val current = logged.firstOrNull { now -> now.entries.map { it.id }.containsAll(ids) }
+        if (current == null) {
+            open = null
+        } else {
+            LoggedDialog(
+                current,
+                tracker,
+                text,
+                zone,
+                saving = state.foodSaving,
+                onDismiss = { open = null },
+                onMove = { meal -> model.moveToMeal(current.entries, meal) { open = null } },
+                onRemove = { model.remove(current.entries) { open = null } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LoggedRow(item: Logged, tracker: Tracker, text: TrackerText, zone: ZoneId, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(Day.title(item, tracker, text), style = MaterialTheme.typography.titleMedium)
+                Text(Day.amounts(item, tracker, text), style = MaterialTheme.typography.bodySmall)
+            }
+            Text(clock.format(item.at.atZone(zone)), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun LoggedDialog(
+    item: Logged,
+    tracker: Tracker,
+    text: TrackerText,
+    zone: ZoneId,
+    saving: Boolean,
+    onDismiss: () -> Unit,
+    onMove: (Meal) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var removing by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(Day.title(item, tracker, text)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${Day.amounts(item, tracker, text)}, at ${clock.format(item.at.atZone(zone))}")
+                if (!item.byHand) {
+                    Text(
+                        "This came from Health Connect, so change it there.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else if (tracker.id == Meals.TRACKER) {
+                    MealChips(item.meal(zone), enabled = !saving, onPick = onMove)
+                }
+                if (removing) Text("Remove this from today? It stops counting.")
+            }
+        },
+        confirmButton = {
+            when {
+                removing -> TextButton(enabled = !saving, onClick = onRemove) {
+                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                }
+                else -> TextButton(onClick = onDismiss) { Text("Done") }
+            }
+        },
+        dismissButton = {
+            if (removing) {
+                TextButton(onClick = { removing = false }) { Text("Keep") }
+            } else if (item.byHand) {
+                TextButton(onClick = { removing = true }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            }
+        },
+    )
+}
+
+/** Breakfast, lunch, dinner or snack, with [picked] lit. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MealChips(picked: Meal, enabled: Boolean = true, onPick: (Meal) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (meal in Meal.entries) {
+            FilterChip(
+                selected = meal == picked,
+                enabled = enabled,
+                onClick = { if (meal != picked) onPick(meal) },
+                label = { Text(meal.label) },
+            )
+        }
+    }
+}

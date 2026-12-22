@@ -28,6 +28,7 @@ import dev.bryandebaun.visomega.v1.logEntryRequest
 import dev.bryandebaun.visomega.v1.readMealRequest
 import dev.bryandebaun.visomega.v1.removeFoodRequest
 import dev.bryandebaun.visomega.v1.saveFoodRequest
+import dev.bryandebaun.visomega.v1.undoEntryRequest
 import dev.bryandebaun.visomega.v1.watchTodayRequest
 import java.io.IOException
 import java.io.OutputStream
@@ -57,6 +58,8 @@ data class Draft(
     val foodId: String = "",
     /** How many of that food. [value] is already multiplied by it. */
     val servings: Double = 0.0,
+    /** "breakfast", "lunch", "dinner" or "snack". Empty leaves it to the time it was eaten. */
+    val meal: String = "",
 )
 
 /** One Health Connect record, ready for the hub's archive. */
@@ -103,7 +106,8 @@ class Hub(address: String, token: String) {
     suspend fun trackers(): List<Tracker> =
         client.listTrackers(listTrackersRequest {}, headers).getOrThrow().trackersList
 
-    suspend fun log(draft: Draft) {
+    /** Records [draft]. With [replaces], it takes the place of that earlier entry. */
+    suspend fun log(draft: Draft, replaces: String? = null) {
         val request = logEntryRequest {
             entry = entry {
                 id = draft.id
@@ -114,10 +118,23 @@ class Hub(address: String, token: String) {
                 activity = draft.activity
                 foodId = draft.foodId
                 servings = draft.servings
+                meal = draft.meal
                 occurredAt = time(draft.at)
             }
+            replaces?.let { this.replaces = it }
         }
         client.logEntry(request, headers).getOrThrow()
+    }
+
+    /** Stops an entry from counting. The same [id] again changes nothing. */
+    suspend fun undo(id: String, entryId: String) {
+        client.undoEntry(
+            undoEntryRequest {
+                this.id = id
+                this.entryId = entryId
+            },
+            headers,
+        ).getOrThrow()
     }
 
     /** Logs something typed in by hand, now. */

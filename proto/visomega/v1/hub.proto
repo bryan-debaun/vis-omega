@@ -83,6 +83,9 @@ message Entry {
   double servings = 9;
   // The food's name now. Filled in by the hub, and ignored when sent.
   string food_name = 10;
+  // "breakfast", "lunch", "dinner" or "snack", when one was chosen. Empty means none was, and the
+  // phone puts it in a meal by the time it was eaten.
+  string meal = 11;
 }
 
 enum TrackerState {
