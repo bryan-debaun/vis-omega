@@ -119,6 +119,14 @@ same calories and protein without a photo or an API key.
 Foods can be renamed, corrected and removed there. Days already logged keep their numbers. The names
 are in the hub's `foods` table and its backups, and nowhere else.
 
+## See the day
+
+Tap a tracker's card to see what was logged today, each with its time. Food is split into
+breakfast, lunch, dinner and snack. Logging food asks which meal, guessed from the clock: 4 to 10:59
+breakfast, 11 to 3:59 lunch, 4 to 9:59 dinner, otherwise a snack. Food logged without one goes by the
+same clock. Tap something typed on the phone to remove it, or a food to move it to another meal.
+What came from Health Connect can only be looked at here: change it in Health Connect.
+
 ## Work on it
 
 The hub needs Node 24, pnpm and Docker. From `hub/`:

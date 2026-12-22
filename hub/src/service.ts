@@ -64,6 +64,9 @@ const STATES: Record<State, TrackerState> = {
 
 const invalid = (message: string) => new ConnectError(message, Code.InvalidArgument);
 
+/** The meals an entry can be put in. */
+const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
+
 const toMessage = (e: StoredEntry): EntryMessage =>
   create(EntrySchema, { ...e, occurredAt: timestampFromDate(e.occurredAt) });
 
@@ -183,7 +186,7 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
 
     async logEntry({ entry, replaces }) {
       if (!entry) throw invalid('entry is missing');
-      const { trackerId, metricId, value, source, activity, servings } = entry;
+      const { trackerId, metricId, value, source, activity, servings, meal } = entry;
       const id = checkUuid(entry.id, 'entry.id');
       findMetric(trackerId, metricId);
       if (!Number.isFinite(value) || value <= 0) throw invalid('entry.value must be above zero');
@@ -201,6 +204,9 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
         }
         if (!(await store.hasFood(foodId))) throw invalid('there is no such food');
       }
+      if (meal !== '' && !MEALS.includes(meal)) {
+        throw invalid(`entry.meal must be one of ${MEALS.join(', ')}`);
+      }
       const occurredAt = entry.occurredAt ? timestampDate(entry.occurredAt) : now();
       if (Number.isNaN(occurredAt.getTime())) throw invalid('entry.occurred_at is not a time');
       const date = localDate(occurredAt, timeZone);
@@ -208,7 +214,7 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
       const replaced = replaces === undefined ? undefined : checkUuid(replaces, 'replaces');
       const stored = await changing(
         store.add(
-          { id, trackerId, metricId, value, occurredAt, source, activity, foodId, servings },
+          { id, trackerId, metricId, value, occurredAt, source, activity, foodId, servings, meal },
           date,
           replaced,
         ),

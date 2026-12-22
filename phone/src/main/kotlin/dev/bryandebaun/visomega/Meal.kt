@@ -134,8 +134,8 @@ fun MealScreen(state: UiState, model: AppModel, onDone: () -> Unit) {
                 Text("No meal found", style = MaterialTheme.typography.titleMedium)
                 Text(result.basis)
             } else {
-                Result(result, meal.id, saving = meal.saving) { name, calories, protein ->
-                    model.saveMeal(name, calories, protein, onSaved = close)
+                Result(result, meal.id, saving = meal.saving) { name, calories, protein, eaten ->
+                    model.saveMeal(name, calories, protein, eaten, onSaved = close)
                 }
             }
         }
@@ -148,15 +148,22 @@ fun MealScreen(state: UiState, model: AppModel, onDone: () -> Unit) {
 }
 
 @Composable
-private fun Result(result: ReadMealResponse, id: String, saving: Boolean, onSave: (String, Double, Double?) -> Unit) {
+private fun Result(
+    result: ReadMealResponse,
+    id: String,
+    saving: Boolean,
+    onSave: (String, Double, Double?, Meal) -> Unit,
+) {
     val label = result.kind == MealKind.MEAL_KIND_LABEL
     // Keyed by the reading, so reading again replaces what was typed.
     var name by remember(id) { mutableStateOf(result.name.take(Foods.MAX_NAME)) }
     var servings by remember(id) { mutableStateOf(number(result.servings)) }
     var calories by remember(id) { mutableStateOf(Meals.total(result.calories, result.servings).toString()) }
     var protein by remember(id) { mutableStateOf(Meals.total(result.proteinG, result.servings).toString()) }
+    var eaten by remember { mutableStateOf(Meal.now()) }
 
     NameField("Name", name) { name = it }
+    MealChips(eaten) { eaten = it }
     Text(
         if (label) {
             "From the label: ${result.calories} kcal and ${result.proteinG} g protein a serving."
@@ -178,7 +185,7 @@ private fun Result(result: ReadMealResponse, id: String, saving: Boolean, onSave
     NumberField("Protein (g)", protein) { protein = it }
     val kcal = calories.toDoubleOrNull()?.takeIf(Entries::usable)
     Button(enabled = kcal != null && name.isNotBlank() && !saving, onClick = {
-        kcal?.let { onSave(name.trim(), it, protein.toDoubleOrNull()?.takeIf(Entries::usable)) }
+        kcal?.let { onSave(name.trim(), it, protein.toDoubleOrNull()?.takeIf(Entries::usable), eaten) }
     }) { Text("Log it") }
 }
 
