@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-      The app talks only to the hub on the home network. The hub passes food photos you choose to
+      The app talks only to the hub, at home or over Tailscale. The hub passes food photos you choose to
       read, and their notes, on to Anthropic. Taking one uses the camera app, so no camera permission.
     -->
     <uses-permission android:name="android.permission.INTERNET" />

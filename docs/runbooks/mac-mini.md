@@ -83,7 +83,41 @@ from step 3. A blank page means it works.
 If it can't connect, check **System Settings → Network → Firewall**. If the firewall is on,
 allow incoming connections for Docker.
 
-Connections are not encrypted, so never forward ports 8080 or 8081 on your router.
+Connections to these ports are not encrypted, so never forward 8080 or 8081 on your router.
+
+## 8. Reach the hub from anywhere
+
+[Tailscale](https://tailscale.com) joins your own devices into a private, encrypted network. Its
+Serve feature gives the hub an `https` address that only those devices can use. Nothing is opened
+on your router.
+
+1. Check the Mac's name in **System Settings → General → About**. It goes into a public record of
+   web certificates in step 6, and stays there.
+2. Install Tailscale from [tailscale.com/download](https://tailscale.com/download) and sign in.
+3. In Tailscale's **Settings**, find **CLI integration** and install the `tailscale` command.
+4. On the [Machines page](https://console.tailscale.com/admin/machines), open the menu at the end
+   of the Mac's row and choose **Disable Key Expiry**. Otherwise the Mac drops off after 180 days
+   until you sign in again.
+5. Install Tailscale on the phone and sign in with the same account.
+6. Serve the hub. It has its own port, 8443, in case another app on the Mac uses the default one:
+
+   ```sh
+   tailscale serve --bg --https=8443 8080
+   tailscale serve status
+   ```
+
+   The first time, the command prints a link and waits. Open it, approve Serve and HTTPS
+   certificates, and run the command again.
+7. In the phone app's **Settings**, enter the address it printed, such as
+   `https://mac-mini.tail1234.ts.net:8443`.
+
+The address comes back after a restart, once someone signs in to the Mac. TVs and browsers at
+home can keep using the `http` address from step 3, so leave `HUB_BIND` as it is.
+
+**Never use `tailscale funnel` for the hub.** Funnel makes an address public.
+
+Away from home, the phone syncs when you open the app and between 9 and 10 PM. The sync every 15
+minutes runs only on Wi-Fi.
 
 ## Everyday tasks
 
@@ -94,6 +128,7 @@ Run these from the `vis-omega` folder.
 | Update to the latest version | `git pull && docker compose up -d --build --wait` |
 | Send new versions to the phone and TV | `scripts/publish-apps.sh`, after updating the hub |
 | See if it is running | `docker compose ps` |
+| See the Tailscale address | `tailscale serve status` |
 | Read the log | `docker compose logs --tail 50 hub` |
 | Change how often something is due | Edit `everyDays` in `hub/config/trackers.json` and save. No restart. |
 | Stop it, keeping all entries | `docker compose down` |

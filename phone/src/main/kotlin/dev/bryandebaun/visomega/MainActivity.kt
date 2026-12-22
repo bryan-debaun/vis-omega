@@ -434,8 +434,8 @@ private fun SettingsScreen(state: UiState, model: AppModel, onDone: () -> Unit) 
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            "The token is HUB_TOKEN in the hub's .env file. Connections are not encrypted, " +
-                "so use this only on the home network.",
+            "The token is HUB_TOKEN in the hub's .env file. An http address is not encrypted, " +
+                "so use one only on the home network. Away from home, use the hub's Tailscale https address.",
             style = MaterialTheme.typography.bodySmall,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

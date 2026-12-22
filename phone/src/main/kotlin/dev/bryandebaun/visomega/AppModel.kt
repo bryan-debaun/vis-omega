@@ -400,7 +400,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         e is ConnectException && e.code == Code.UNAUTHENTICATED -> "The hub refused the token."
         (e is ConnectException && e.code == Code.UNAVAILABLE) ||
             generateSequence<Throwable>(e) { it.cause }.any { it is java.net.ConnectException } ->
-            "Can't reach the hub at ${settings.address}. Is the phone on the home Wi-Fi?"
+            "Can't reach the hub at ${settings.address}. Is Tailscale on, or the phone on the home Wi-Fi?"
         e is ConnectException -> e.message ?: e.code.codeName
         else -> e.message ?: e.javaClass.simpleName
     }
