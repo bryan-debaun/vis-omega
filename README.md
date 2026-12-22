@@ -124,7 +124,8 @@ are in the hub's `foods` table and its backups, and nowhere else.
 Tap a tracker's card to see what was logged today, each with its time. Food is split into
 breakfast, lunch, dinner and snack. Logging food asks which meal, guessed from the clock: 4 to 10:59
 breakfast, 11 to 3:59 lunch, 4 to 9:59 dinner, otherwise a snack. Food logged without one goes by the
-same clock. Tap something typed on the phone to remove it, or a food to move it to another meal.
+same clock. Tap something typed on the phone to change its numbers or time, or to remove it, and
+a food to move it to another meal. A changed entry keeps the old one on the hub, which stops counting.
 What came from Health Connect can only be looked at here: change it in Health Connect.
 
 ## Work on it

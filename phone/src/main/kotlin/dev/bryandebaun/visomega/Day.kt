@@ -13,19 +13,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.bryandebaun.visomega.v1.Entry
+import dev.bryandebaun.visomega.v1.Metric
 import dev.bryandebaun.visomega.v1.Tracker
 import java.time.Instant
 import java.time.LocalTime
@@ -116,6 +121,18 @@ object Day {
             logged.sumOf { it.total(m.id) }.takeIf { it > 0 }?.let { text.amount(m, it) }
         }.joinToString(" · ")
 
+    /** [entry]'s amount for [servings] of its food, from what one serving was when it was logged. */
+    fun scaled(entry: Entry, servings: Double): Double =
+        Math.round(entry.value / entry.servings * servings * 10) / 10.0
+
+    /** The same day as [at], at [time]. */
+    fun sameDay(at: Instant, zone: ZoneId, time: LocalTime): Instant =
+        at.atZone(zone).toLocalDate().atTime(time).atZone(zone).toInstant()
+
+    /** An id for a change, so trying it again after a failure changes the entry once. */
+    fun editId(entry: Entry, value: Double, servings: Double, at: Instant): String =
+        Entries.id("edit", entry.id, value, servings, at.epochSecond)
+
     /** Ids for moving an entry, so trying again after a failure moves it once. */
     fun moveId(entry: Entry, meal: Meal): String = Entries.id("move", entry.id, meal.id)
 
@@ -178,6 +195,7 @@ fun DayScreen(state: UiState, model: AppModel, tracker: Tracker, onDone: () -> U
                 saving = state.foodSaving,
                 onDismiss = { open = null },
                 onMove = { meal -> model.moveToMeal(current.entries, meal) { open = null } },
+                onEdit = { old, new -> model.replace(old, new) { open = null } },
                 onRemove = { model.remove(current.entries) { open = null } },
             )
         }
@@ -197,6 +215,9 @@ private fun LoggedRow(item: Logged, tracker: Tracker, text: TrackerText, zone: Z
     }
 }
 
+private enum class Mode { LOOK, EDIT, REMOVE }
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LoggedDialog(
     item: Logged,
@@ -206,43 +227,105 @@ private fun LoggedDialog(
     saving: Boolean,
     onDismiss: () -> Unit,
     onMove: (Meal) -> Unit,
+    onEdit: (old: List<Entry>, new: List<Draft>) -> Unit,
     onRemove: () -> Unit,
 ) {
-    var removing by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf(Mode.LOOK) }
+    val local = item.at.atZone(zone)
+    val clockPicker = rememberTimePickerState(local.hour, local.minute)
+    // A named food is changed by how many; anything else, number by number.
+    val byServings = item.foodName.isNotEmpty() && item.servings > 0
+    var servings by remember { mutableStateOf(Foods.amount(item.servings)) }
+    // In the tracker's order, and sets in the order they were done.
+    val ordered = item.entries.asReversed().sortedBy { e -> tracker.metricsList.indexOfFirst { it.id == e.metricId } }
+    val typed = remember { ordered.map { e -> number(text.shown(metric(tracker, e), e.value)) }.toMutableStateList() }
+
+    // Null while something typed can't be saved.
+    val drafts: List<Draft>? = run {
+        val at = Day.sameDay(item.at, zone, LocalTime.of(clockPicker.hour, clockPicker.minute))
+        if (at.isAfter(Instant.now())) return@run null
+        val many = if (byServings) servings.toDoubleOrNull()?.takeIf(Entries::usable) ?: return@run null else 0.0
+        ordered.mapIndexed { i, e ->
+            val value = if (byServings) {
+                Day.scaled(e, many)
+            } else {
+                typed[i].toDoubleOrNull()?.takeIf(Entries::usable)?.let { text.stored(metric(tracker, e), it) }
+            }
+            if (value == null || !Entries.usable(value)) return@run null
+            val kept = if (byServings) many else e.servings
+            Draft(
+                Day.editId(e, value, kept, at), e.trackerId, e.metricId, value, at, e.source,
+                e.activity, e.foodId, kept, e.meal,
+            )
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(Day.title(item, tracker, text)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${Day.amounts(item, tracker, text)}, at ${clock.format(item.at.atZone(zone))}")
-                if (!item.byHand) {
-                    Text(
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (mode != Mode.EDIT) {
+                    Text("${Day.amounts(item, tracker, text)}, at ${clock.format(local)}")
+                }
+                when {
+                    !item.byHand -> Text(
                         "This came from Health Connect, so change it there.",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                } else if (tracker.id == Meals.TRACKER) {
-                    MealChips(item.meal(zone), enabled = !saving, onPick = onMove)
+                    mode == Mode.REMOVE -> Text("Remove this from today? It stops counting.")
+                    mode == Mode.EDIT -> {
+                        if (byServings) {
+                            NumberField("How many", servings) { servings = it }
+                        } else {
+                            ordered.forEachIndexed { i, e ->
+                                NumberField(text.label(metric(tracker, e)), typed[i]) { typed[i] = it }
+                            }
+                        }
+                        TimeInput(clockPicker)
+                        Text(
+                            if (drafts == null) "Type numbers above zero, at a time that has passed." else
+                                "The old numbers are kept, but stop counting.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    tracker.id == Meals.TRACKER -> MealChips(item.meal(zone), enabled = !saving, onPick = onMove)
                 }
-                if (removing) Text("Remove this from today? It stops counting.")
             }
         },
         confirmButton = {
-            when {
-                removing -> TextButton(enabled = !saving, onClick = onRemove) {
+            when (mode) {
+                Mode.REMOVE -> TextButton(enabled = !saving, onClick = onRemove) {
                     Text("Remove", color = MaterialTheme.colorScheme.error)
                 }
-                else -> TextButton(onClick = onDismiss) { Text("Done") }
+                Mode.EDIT -> TextButton(enabled = drafts != null && !saving, onClick = { drafts?.let { onEdit(ordered, it) } }) {
+                    Text("Save")
+                }
+                Mode.LOOK -> TextButton(onClick = onDismiss) { Text("Done") }
             }
         },
         dismissButton = {
-            if (removing) {
-                TextButton(onClick = { removing = false }) { Text("Keep") }
-            } else if (item.byHand) {
-                TextButton(onClick = { removing = true }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            when {
+                mode != Mode.LOOK -> TextButton(onClick = { mode = Mode.LOOK }) {
+                    Text(if (mode == Mode.REMOVE) "Keep" else "Cancel")
+                }
+                item.byHand -> Row {
+                    TextButton(onClick = { mode = Mode.REMOVE }) {
+                        Text("Remove", color = MaterialTheme.colorScheme.error)
+                    }
+                    TextButton(onClick = { mode = Mode.EDIT }) { Text("Edit") }
+                }
             }
         },
     )
 }
+
+/** The metric an entry counts toward. The hub refuses entries for metrics a tracker lacks. */
+private fun metric(tracker: Tracker, entry: Entry): Metric =
+    tracker.metricsList.firstOrNull { it.id == entry.metricId } ?: Metric.getDefaultInstance()
 
 /** Breakfast, lunch, dinner or snack, with [picked] lit. */
 @OptIn(ExperimentalLayoutApi::class)

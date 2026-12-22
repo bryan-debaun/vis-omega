@@ -219,6 +219,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         onMoved()
     }
 
+    /** Puts [drafts] in the place of [entries], one for one. The old ones stay, but stop counting. */
+    fun replace(entries: List<Entry>, drafts: List<Draft>, onDone: () -> Unit) = foodWork {
+        val hub = settings.hub()
+        for ((old, new) in entries.zip(drafts)) {
+            if (old.value != new.value || old.servings != new.servings || old.occurredAt.seconds != new.at.epochSecond) {
+                hub.log(new, replaces = old.id)
+            }
+        }
+        say("Saved.")
+        onDone()
+    }
+
     /** Takes what was logged together off today. */
     fun remove(entries: List<Entry>, onRemoved: () -> Unit) = foodWork {
         val hub = settings.hub()
