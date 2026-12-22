@@ -28,7 +28,13 @@ For an always-on Mac, including sleep settings and backups, follow the
 [Mac mini runbook](docs/runbooks/mac-mini.md).
 
 Port 8080 serves browsers and other HTTP/1.1 clients, and 8081 serves standard gRPC. Both
-need the token. Connections are not encrypted, so keep the hub on a home network.
+need the token. The hub itself doesn't encrypt connections, so never open these ports to the
+internet.
+
+To use the phone away from home, put the hub on a [Tailscale](https://tailscale.com) network,
+which gives it an `https` address that only your own devices can reach. The phone then doesn't
+have to be on the hub's network. See
+[Reach the hub from anywhere](docs/runbooks/mac-mini.md#8-reach-the-hub-from-anywhere).
 
 **`docker compose down -v` deletes every entry.** Without `-v`, they are kept. To back it up
 every night on a Mac, run `scripts/install-backup.sh`; see the
