@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { watchConfig } from './config.ts';
 import { readAmounts } from './daily.ts';
+import { watchFeed } from './feed.ts';
 import { anthropicMeals } from './meal.ts';
 import { readBodySizeOnTv, readProfile } from './profile.ts';
 import { Heckler } from './quips.ts';
@@ -23,10 +24,28 @@ const targets = readAmounts(process.env, 'HUB_TARGETS', config.current);
 const pool = new pg.Pool();
 pool.on('error', (error) => console.error('database connection lost:', error.message));
 await migrate(pool);
+const store = new Store(pool);
+
+// A study app can fill a tracker; see .env.example.
+const feedUrl = process.env.HUB_FEED_URL?.trim();
+const feedTracker = process.env.HUB_FEED_TRACKER?.trim() || 'italian';
+if (feedUrl && !config.current.trackers.some((t) => t.id === feedTracker)) {
+  throw new Error(`HUB_FEED_TRACKER names no tracker: ${feedTracker}`);
+}
+const stopFeed = feedUrl
+  ? watchFeed({
+      url: feedUrl,
+      token: process.env.HUB_FEED_TOKEN?.trim() ?? '',
+      trackerId: feedTracker,
+      store,
+      today: () => localDate(new Date(), timeZone),
+      now: () => new Date(),
+    })
+  : undefined;
 
 const server = await startServer({
   config,
-  store: new Store(pool),
+  store,
   heckler: new Heckler(() => config.current.quips),
   timeZone,
   now: () => new Date(),
@@ -54,6 +73,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
     if (stopping) return;
     stopping = true;
+    stopFeed?.();
     config.close();
     await server.close();
     await pool.end();
