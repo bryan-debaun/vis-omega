@@ -65,6 +65,13 @@ is wrong, the hub keeps the last good version and says what in its log
 - Insults can use `{days}`, `{tracker}` and any of the tracker's metric ids. Mark the ones
   that swear, so they can be left out.
 
+## Study feed
+
+A study app can fill a tracker on its own, `italian` to begin with: set `HUB_FEED_URL` in `.env`
+and the hub asks it for minutes and words every five minutes. The format is in
+[`.env.example`](.env.example). Its entries replace their own earlier ones, and what you log by
+hand is added on top, so log only what the app can't see.
+
 ## The health archive
 
 The trackers use a few numbers from Health Connect. The hub also keeps every record you allow in

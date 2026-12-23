@@ -41,6 +41,10 @@ services:
       HUB_DAILY: ${HUB_DAILY:-}
       # What a day should add up to. Optional; see .env.example.
       HUB_TARGETS: ${HUB_TARGETS:-}
+      # A study app that fills a tracker. Optional; see .env.example.
+      HUB_FEED_URL: ${HUB_FEED_URL:-}
+      HUB_FEED_TOKEN: ${HUB_FEED_TOKEN:-}
+      HUB_FEED_TRACKER: ${HUB_FEED_TRACKER:-}
       # For reading photos of food. Optional; see .env.example.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:

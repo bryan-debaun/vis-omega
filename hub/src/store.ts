@@ -114,6 +114,22 @@ export class Store {
     return stored.rows[0];
   }
 
+  /** One source's entries that still count, oldest day first. */
+  async entriesFrom(trackerId: string, source: string, from: string, to: string) {
+    const result = await this.#pool.query<{
+      id: string;
+      metricId: string;
+      date: string;
+      value: number;
+    }>(
+      `select id, metric_id as "metricId", local_date as date, value from live_entries
+       where tracker_id = $1 and source = $2 and local_date between $3 and $4
+       order by local_date, occurred_at, recorded_at`,
+      [trackerId, source, from, to],
+    );
+    return result.rows;
+  }
+
   async undo(id: string, entryId: string): Promise<void> {
     const added = await this.#insert(
       `insert into entries
