@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import dev.bryandebaun.visomega.v1.Entry
 import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.food
+import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 /** Foods logged before. Plain functions, so they can be tested. */
@@ -70,7 +73,7 @@ object Foods {
 
 /** Pick something eaten before, say how much, and log it with the same numbers as last time. */
 @Composable
-fun FoodsScreen(state: UiState, model: AppModel, onDone: () -> Unit) {
+fun FoodsScreen(state: UiState, model: AppModel, day: LocalDate? = null, onDone: () -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     var logging by remember { mutableStateOf<Food?>(null) }
     var editing by remember { mutableStateOf<Food?>(null) }
@@ -83,6 +86,7 @@ fun FoodsScreen(state: UiState, model: AppModel, onDone: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Eat it again", style = MaterialTheme.typography.headlineMedium)
+        day?.let { Text("For ${it.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d"))}, at a time you pick.") }
         if (foods == null) {
             Text(state.foodsProblem ?: "Loading…")
         } else if (foods.isEmpty()) {
@@ -114,13 +118,14 @@ fun FoodsScreen(state: UiState, model: AppModel, onDone: () -> Unit) {
     logging?.let { food ->
         AgainDialog(
             food,
+            day,
             saving = state.foodSaving,
             onDismiss = { logging = null },
             onEdit = {
                 logging = null
                 editing = food
             },
-            onLog = { id, servings, meal -> model.logFood(id, food, servings, meal, onSaved = onDone) },
+            onLog = { id, servings, meal, at -> model.logFood(id, food, servings, meal, at, onSaved = onDone) },
         )
     }
     editing?.let { food ->
@@ -137,23 +142,27 @@ fun FoodsScreen(state: UiState, model: AppModel, onDone: () -> Unit) {
 @Composable
 private fun AgainDialog(
     food: Food,
+    day: LocalDate?,
     saving: Boolean,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
-    onLog: (id: String, servings: Double, meal: Meal) -> Unit,
+    onLog: (id: String, servings: Double, meal: Meal, at: Instant) -> Unit,
 ) {
+    var picked by remember { mutableStateOf<Instant?>(null) }
     // Names this helping, so tapping Log again after a failure counts once.
     val id = remember { UUID.randomUUID().toString() }
     var typed by remember { mutableStateOf("1") }
     var meal by remember { mutableStateOf(Meal.now()) }
     val servings = typed.toDoubleOrNull()?.takeIf(Entries::usable)
-    val ready = servings != null && Foods.amounts(food, servings).any { it.first == "calories" }
+    val ready = servings != null && Foods.amounts(food, servings).any { it.first == "calories" } &&
+        picked?.isAfter(Instant.now()) != true
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(food.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MealChips(meal) { meal = it }
+                if (day != null) key(meal) { TimeOnDay(day, meal.usual) { picked = it } }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in listOf("0.5", "1", "2")) {
                         FilterChip(typed == choice, onClick = { typed = choice }, label = { Text(choice) })
@@ -165,7 +174,7 @@ private fun AgainDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = ready && !saving, onClick = { servings?.let { onLog(id, it, meal) } }) { Text("Log") }
+            TextButton(enabled = ready && !saving, onClick = { servings?.let { onLog(id, it, meal, picked ?: Instant.now()) } }) { Text("Log") }
         },
         dismissButton = {
             TextButton(onClick = onEdit) { Text("Edit") }

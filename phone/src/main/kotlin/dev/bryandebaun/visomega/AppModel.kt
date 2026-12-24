@@ -15,6 +15,7 @@ import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
 import dev.bryandebaun.visomega.v1.food
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +50,12 @@ data class UiState(
     /** What the update is doing, or null. */
     val updating: String? = null,
     val updateProblem: String? = null,
+    /** A day before today, open to look back at. Null while today is open. */
+    val pastDay: PastDay? = null,
 )
+
+/** A past day's entries, newest first. Null until they are loaded. */
+data class PastDay(val date: LocalDate, val entries: List<Entry>? = null, val problem: String? = null)
 
 /** The photo being turned into calories. */
 data class MealState(
@@ -179,12 +185,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
      * Logs each metric and amount as its own entry, so every set is kept. They share one time, so
      * the day's list shows them together.
      */
-    fun log(trackerId: String, amounts: List<Pair<String, Double>>, activity: String = "", meal: Meal? = null) {
+    fun log(
+        trackerId: String,
+        amounts: List<Pair<String, Double>>,
+        activity: String = "",
+        meal: Meal? = null,
+        at: Instant = Instant.now(),
+    ) {
         viewModelScope.launch {
             var sent = 0
             try {
                 val hub = settings.hub()
-                val now = Instant.now()
+                val now = at
                 for ((metricId, value) in amounts) {
                     hub.log(
                         Draft(
@@ -195,6 +207,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     sent++
                 }
                 _state.update { it.copy(message = "Logged.") }
+                reloadPastDay()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -291,7 +304,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Remembers a new food and logs one of it. The same [id] again changes nothing. */
-    private suspend fun logNew(id: String, name: String, calories: Double, protein: Double?, meal: Meal) {
+    private suspend fun logNew(
+        id: String,
+        name: String,
+        calories: Double,
+        protein: Double?,
+        meal: Meal,
+        at: Instant = Instant.now(),
+    ) {
         val saved = settings.hub().saveFood(
             food {
                 this.id = Entries.id("food", id)
@@ -300,12 +320,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 proteinG = protein ?: 0.0
             },
         )
-        eat(id, saved, 1.0, meal)
+        eat(id, saved, 1.0, meal, at)
     }
 
-    private suspend fun eat(id: String, food: Food, servings: Double, meal: Meal) {
+    private suspend fun eat(id: String, food: Food, servings: Double, meal: Meal, at: Instant = Instant.now()) {
         val hub = settings.hub()
-        val now = Instant.now()
+        val now = at
         for ((metric, value) in Foods.amounts(food, servings)) {
             hub.log(
                 Draft(
@@ -331,15 +351,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Logs [servings] of a food from the list. The same [id] again counts once. */
-    fun logFood(id: String, food: Food, servings: Double, meal: Meal, onSaved: () -> Unit) = foodWork {
-        eat(id, food, servings, meal)
+    fun logFood(id: String, food: Food, servings: Double, meal: Meal, at: Instant, onSaved: () -> Unit) = foodWork {
+        eat(id, food, servings, meal, at)
         say("Logged.")
         onSaved()
     }
 
     /** Logs a food typed in by hand, and remembers it. */
-    fun logNamedFood(id: String, name: String, calories: Double, protein: Double?, meal: Meal, onSaved: () -> Unit) = foodWork {
-        logNew(id, name, calories, protein, meal)
+    fun logNamedFood(
+        id: String,
+        name: String,
+        calories: Double,
+        protein: Double?,
+        meal: Meal,
+        at: Instant,
+        onSaved: () -> Unit,
+    ) = foodWork {
+        logNew(id, name, calories, protein, meal, at)
         say("Logged.")
         onSaved()
     }
@@ -362,6 +390,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 work()
+                reloadPastDay()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -369,6 +398,35 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 _state.update { it.copy(foodSaving = false) }
             }
+        }
+    }
+
+    /** Opens [date] to look back at, or today again when it is null or today. */
+    fun openDay(date: LocalDate?) {
+        val today = _state.value.today?.date?.let(LocalDate::parse) ?: LocalDate.now()
+        if (date == null || !date.isBefore(today)) {
+            _state.update { it.copy(pastDay = null) }
+            return
+        }
+        _state.update { it.copy(pastDay = PastDay(date)) }
+        reloadPastDay()
+    }
+
+    private var pastJob: Job? = null
+
+    /** Today's entries come live from the hub; a past day has to be asked for again after a change. */
+    private fun reloadPastDay() {
+        val date = _state.value.pastDay?.date ?: return
+        pastJob?.cancel()
+        pastJob = viewModelScope.launch {
+            val loaded = try {
+                PastDay(date, settings.hub().entries(date.toString()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                PastDay(date, _state.value.pastDay?.entries, describe(e))
+            }
+            _state.update { if (it.pastDay?.date == date) it.copy(pastDay = loaded) else it }
         }
     }
 
