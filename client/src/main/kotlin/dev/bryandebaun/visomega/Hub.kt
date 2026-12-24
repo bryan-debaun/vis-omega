@@ -10,6 +10,7 @@ import com.connectrpc.protocols.NetworkProtocol
 import com.google.protobuf.ByteString
 import com.google.protobuf.timestamp
 import dev.bryandebaun.visomega.v1.AppRelease
+import dev.bryandebaun.visomega.v1.Entry
 import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.HubServiceClient
@@ -22,6 +23,7 @@ import dev.bryandebaun.visomega.v1.getAppReleaseRequest
 import dev.bryandebaun.visomega.v1.getCardRequest
 import dev.bryandebaun.visomega.v1.getQuipsRequest
 import dev.bryandebaun.visomega.v1.healthRecord
+import dev.bryandebaun.visomega.v1.listEntriesRequest
 import dev.bryandebaun.visomega.v1.listFoodsRequest
 import dev.bryandebaun.visomega.v1.listTrackersRequest
 import dev.bryandebaun.visomega.v1.logEntryRequest
@@ -125,6 +127,10 @@ class Hub(address: String, token: String) {
         }
         client.logEntry(request, headers).getOrThrow()
     }
+
+    /** What was logged on [date], a YYYY-MM-DD on the hub's clock, newest first. */
+    suspend fun entries(date: String): List<Entry> =
+        client.listEntries(listEntriesRequest { this.date = date }, headers).getOrThrow().entriesList
 
     /** Stops an entry from counting. The same [id] again changes nothing. */
     suspend fun undo(id: String, entryId: String) {

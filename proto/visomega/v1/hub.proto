@@ -16,6 +16,8 @@ service HubService {
   // Sends today's status at once, then again after every change and at least once a minute.
   rpc WatchToday(WatchTodayRequest) returns (stream WatchTodayResponse);
   rpc GetHistory(GetHistoryRequest) returns (GetHistoryResponse);
+  // What was logged on one day, for looking back and filling in what was missed.
+  rpc ListEntries(ListEntriesRequest) returns (ListEntriesResponse);
   rpc GetQuips(GetQuipsRequest) returns (GetQuipsResponse);
   // The screen's scorecard: how steady each group has been lately, and how you compare.
   rpc GetCard(GetCardRequest) returns (GetCardResponse);
@@ -159,6 +161,16 @@ message HistoryPoint {
 
 message GetHistoryResponse {
   repeated HistoryPoint points = 1;
+}
+
+message ListEntriesRequest {
+  // The hub's local date, as YYYY-MM-DD. Not after today.
+  string date = 1;
+}
+
+message ListEntriesResponse {
+  // Newest first, leaving out what was undone or replaced.
+  repeated Entry entries = 1;
 }
 
 message GetQuipsRequest {
