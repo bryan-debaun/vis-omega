@@ -32,6 +32,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,9 @@ import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.TrackerState
 import dev.bryandebaun.visomega.v1.TrackerStatus
 import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +93,8 @@ private fun App(model: AppModel = viewModel()) {
     var showFoods by rememberSaveable { mutableStateOf(false) }
     // The tracker whose day is open, by id.
     var showDay by rememberSaveable { mutableStateOf<String?>(null) }
+    // The day foods are logged again for, as YYYY-MM-DD, or null for now.
+    var foodsDay by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
 
     LaunchedEffect(state.message) {
@@ -112,16 +118,31 @@ private fun App(model: AppModel = viewModel()) {
     } else if (showMeal) {
         MealScreen(state, model, onDone = { showMeal = false })
     } else if (showFoods) {
-        FoodsScreen(state, model, onDone = { showFoods = false })
+        FoodsScreen(state, model, day = foodsDay?.let(LocalDate::parse), onDone = { showFoods = false })
     } else if (showDay != null && state.trackers.any { it.id == showDay }) {
-        DayScreen(state, model, state.trackers.first { it.id == showDay }, onDone = { showDay = null })
+        DayScreen(
+            state,
+            model,
+            state.trackers.first { it.id == showDay },
+            onAgain = {
+                foodsDay = it.toString()
+                showFoods = true
+            },
+            onDone = {
+                showDay = null
+                model.openDay(null)
+            },
+        )
     } else {
         TodayScreen(
             state,
             model,
             onSettings = { showSettings = true },
             onMeal = { showMeal = true },
-            onAgain = { showFoods = true },
+            onAgain = {
+                foodsDay = null
+                showFoods = true
+            },
             onDay = { showDay = it.id },
         )
     }
@@ -235,12 +256,12 @@ private fun TodayScreen(
     logging?.let { tracker ->
         // Names this entry, so tapping Log again after a failure counts a named food once.
         val id = remember(tracker) { UUID.randomUUID().toString() }
-        LogDialog(tracker, text, onDismiss = { logging = null }, onLog = { amounts, activity, name, meal ->
+        LogDialog(tracker, text, onDismiss = { logging = null }, onLog = { amounts, activity, name, meal, at ->
             val calories = amounts.toMap()["calories"]
             if (name.isNotEmpty() && calories != null && meal != null) {
-                model.logNamedFood(id, name, calories, amounts.toMap()["protein"], meal) { logging = null }
+                model.logNamedFood(id, name, calories, amounts.toMap()["protein"], meal, at) { logging = null }
             } else {
-                model.log(tracker.id, amounts, activity, meal)
+                model.log(tracker.id, amounts, activity, meal, at)
                 logging = null
             }
         })
@@ -293,14 +314,18 @@ private fun TrackerCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LogDialog(
+internal fun LogDialog(
     tracker: Tracker,
     text: TrackerText,
+    // Set to fill in a day, at a time picked here. Otherwise it is logged now.
+    day: LocalDate? = null,
     onDismiss: () -> Unit,
-    onLog: (amounts: List<Pair<String, Double>>, activity: String, name: String, meal: Meal?) -> Unit,
+    onLog: (amounts: List<Pair<String, Double>>, activity: String, name: String, meal: Meal?, at: Instant) -> Unit,
 ) {
     var activity by remember { mutableStateOf("") }
     var meal by remember { mutableStateOf(Meal.now()) }
+    var picked by remember { mutableStateOf<Instant?>(null) }
+    val food = tracker.id == Meals.TRACKER
     var name by remember { mutableStateOf("") }
     val typed = remember { mutableStateMapOf<String, String>() }
     val sets = remember { mutableStateMapOf<String, String>() }
@@ -329,10 +354,10 @@ private fun LogDialog(
                         )
                     }
                 }
-                if (tracker.id == Meals.TRACKER) {
-                    MealChips(meal) { meal = it }
-                    NameField("Name, to log it again later", name) { name = it }
-                }
+                if (food) MealChips(meal) { meal = it }
+                // Picking a meal starts the clock at its usual time.
+                if (day != null) key(meal) { TimeOnDay(day, if (food) meal.usual else LocalTime.NOON) { picked = it } }
+                if (food) NameField("Name, to log it again later", name) { name = it }
                 for (metric in tracker.metricsList) {
                     if (metric.sets) {
                         SetsRow(
@@ -364,9 +389,10 @@ private fun LogDialog(
         },
         confirmButton = {
             val ready = !amounts.isNullOrEmpty() && (activity.isNotEmpty() || tracker.activitiesCount == 0) &&
-                (name.isBlank() || amounts.any { it.first == "calories" })
+                (name.isBlank() || amounts.any { it.first == "calories" }) &&
+                picked?.isAfter(Instant.now()) != true
             TextButton(enabled = ready, onClick = {
-                onLog(amounts.orEmpty(), activity, name.trim(), meal.takeIf { tracker.id == Meals.TRACKER })
+                onLog(amounts.orEmpty(), activity, name.trim(), meal.takeIf { food }, picked ?: Instant.now())
             }) { Text("Log") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

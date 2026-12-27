@@ -522,6 +522,36 @@ describe('foods to log again', () => {
   });
 });
 
+describe('past days', () => {
+  const water = (at: Date) =>
+    hub.logEntry({
+      entry: {
+        id: randomUUID(),
+        trackerId: 'water',
+        metricId: 'volume',
+        value: 20,
+        source: 'phone',
+        occurredAt: timestampFromDate(at),
+      },
+    });
+
+  it('lists what was logged on a day, and what was added to it later', async () => {
+    // Late dinner on the 19th in Kansas, logged on the 20th.
+    await water(new Date('2026-12-20T03:30:00Z'));
+    await water(new Date('2026-12-20T17:00:00Z'));
+    const { entries } = await hub.listEntries({ date: '2026-12-19' });
+    expect(entries).toHaveLength(1);
+    expect((await hub.listEntries({ date: '2026-12-20' })).entries).toHaveLength(1);
+    await hub.undoEntry({ id: randomUUID(), entryId: entries[0]?.id ?? '' });
+    expect((await hub.listEntries({ date: '2026-12-19' })).entries).toEqual([]);
+  });
+
+  it('refuses a date it cannot read, or one after today', async () => {
+    expect(await codeOf(hub.listEntries({ date: '2026-13-01' }))).toBe('InvalidArgument');
+    expect(await codeOf(hub.listEntries({ date: '2026-12-21' }))).toBe('InvalidArgument');
+  });
+});
+
 describe('meals', () => {
   const calories = (meal: string, id = randomUUID()) => ({
     id,

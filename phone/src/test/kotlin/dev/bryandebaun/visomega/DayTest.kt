@@ -156,6 +156,23 @@ class DayTest {
         assertFalse(Day.editId(e, 350.0, 0.0, now) == Day.editId(e, 350.0, 0.0, now.plusSeconds(60)))
     }
 
+    @Test
+    fun `days are named the way people say them`() {
+        val today = LocalDate.of(2026, 12, 24)
+        assertEquals("Today", Day.name(today, today))
+        assertEquals("Yesterday", Day.name(today.minusDays(1), today))
+        assertEquals("Tue, Dec 22", Day.name(today.minusDays(2), today))
+    }
+
+    @Test
+    fun `a dinner filled in for last night lands on last night`() {
+        val at = Day.on(LocalDate.of(2026, 12, 23), Meal.DINNER.usual.hour, 45, zone)
+        val local = at.atZone(zone)
+        assertEquals(LocalDate.of(2026, 12, 23), local.toLocalDate())
+        assertEquals(LocalTime.of(19, 45), local.toLocalTime())
+        assertEquals(Meal.DINNER, Meal.at(local.toLocalTime()))
+    }
+
     private var count = 0
 
     private fun next() = count++

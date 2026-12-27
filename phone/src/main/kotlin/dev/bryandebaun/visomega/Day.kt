@@ -16,15 +16,18 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,10 +36,12 @@ import dev.bryandebaun.visomega.v1.Entry
 import dev.bryandebaun.visomega.v1.Metric
 import dev.bryandebaun.visomega.v1.Tracker
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.UUID
 
 /** The meals food can be put in. [id] is what the hub keeps. */
 enum class Meal(val id: String, val label: String) {
@@ -59,6 +64,14 @@ enum class Meal(val id: String, val label: String) {
 
         /** The guess for food logged now. */
         fun now(): Meal = at(LocalTime.now())
+    }
+
+    /** Where the clock starts when this meal is filled in for an earlier day. */
+    val usual: LocalTime get() = when (this) {
+        BREAKFAST -> LocalTime.of(8, 0)
+        LUNCH -> LocalTime.of(12, 30)
+        DINNER -> LocalTime.of(19, 0)
+        SNACK -> LocalTime.of(15, 0)
     }
 }
 
@@ -133,6 +146,16 @@ object Day {
     fun editId(entry: Entry, value: Double, servings: Double, at: Instant): String =
         Entries.id("edit", entry.id, value, servings, at.epochSecond)
 
+    /** [day] at [hour]:[minute] on this phone's clock. */
+    fun on(day: LocalDate, hour: Int, minute: Int, zone: ZoneId): Instant = day.atTime(hour, minute).atZone(zone).toInstant()
+
+    /** "Today", "Yesterday", or "Mon, Dec 21". */
+    fun name(day: LocalDate, today: LocalDate): String = when (day) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> day.format(DateTimeFormatter.ofPattern("EEE, MMM d"))
+    }
+
     /** Ids for moving an entry, so trying again after a failure moves it once. */
     fun moveId(entry: Entry, meal: Meal): String = Entries.id("move", entry.id, meal.id)
 
@@ -143,22 +166,44 @@ private val clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
 /** Everything logged today for one tracker, and for food, meal by meal. */
 @Composable
-fun DayScreen(state: UiState, model: AppModel, tracker: Tracker, onDone: () -> Unit) {
+fun DayScreen(
+    state: UiState,
+    model: AppModel,
+    tracker: Tracker,
+    onAgain: (LocalDate) -> Unit,
+    onDone: () -> Unit,
+) {
     BackHandler(onBack = onDone)
     val text = TrackerText(state.miles)
     val zone = ZoneId.systemDefault()
-    val logged = Day.logged(tracker.id, state.today?.entriesList.orEmpty())
+    val today = state.today?.date?.let(LocalDate::parse) ?: LocalDate.now()
+    val past = state.pastDay
+    val day = past?.date ?: today
+    val logged = Day.logged(tracker.id, if (past == null) state.today?.entriesList.orEmpty() else past.entries.orEmpty())
     var open by remember { mutableStateOf<Logged?>(null) }
+    var logging by remember { mutableStateOf(false) }
 
     Column(
         Modifier.safeDrawingPadding().padding(20.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(tracker.name, style = MaterialTheme.typography.headlineMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { model.openDay(day.minusDays(1)) }) { Text("‹ Earlier") }
+            Text(Day.name(day, today), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(enabled = day.isBefore(today), onClick = { model.openDay(day.plusDays(1)) }) { Text("Later ›") }
+        }
         Text(
-            if (logged.isEmpty()) "Nothing logged today." else "Today: ${Day.totals(logged, tracker, text)}",
+            when {
+                past != null && past.entries == null -> past.problem ?: "Loading…"
+                logged.isEmpty() -> "Nothing logged."
+                else -> "Total: ${Day.totals(logged, tracker, text)}"
+            },
             style = MaterialTheme.typography.bodyMedium,
         )
+        past?.problem?.takeIf { past.entries != null }?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
         if (tracker.id == Meals.TRACKER) {
             for ((meal, eaten) in Day.meals(logged, zone)) {
                 Text(
@@ -177,7 +222,25 @@ fun DayScreen(state: UiState, model: AppModel, tracker: Tracker, onDone: () -> U
         } else {
             for (item in logged) LoggedRow(item, tracker, text, zone) { open = item }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { logging = true }) { Text("Log") }
+            if (tracker.id == Meals.TRACKER) OutlinedButton(onClick = { onAgain(day) }) { Text("Again") }
+        }
         TextButton(onClick = onDone) { Text("Back") }
+    }
+
+    if (logging) {
+        // Names this entry, so tapping Log again after a failure counts a named food once.
+        val id = remember { UUID.randomUUID().toString() }
+        LogDialog(tracker, text, day = day, onDismiss = { logging = false }) { amounts, activity, name, meal, at ->
+            val calories = amounts.toMap()["calories"]
+            if (name.isNotEmpty() && calories != null && meal != null) {
+                model.logNamedFood(id, name, calories, amounts.toMap()["protein"], meal, at) { logging = false }
+            } else {
+                model.log(tracker.id, amounts, activity, meal, at)
+                logging = false
+            }
+        }
     }
 
     open?.let { item ->
@@ -326,6 +389,18 @@ private fun LoggedDialog(
 /** The metric an entry counts toward. The hub refuses entries for metrics a tracker lacks. */
 private fun metric(tracker: Tracker, entry: Entry): Metric =
     tracker.metricsList.firstOrNull { it.id == entry.metricId } ?: Metric.getDefaultInstance()
+
+/** A time on [day], starting at [start]. Says each change, as an instant, through [onChange]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimeOnDay(day: LocalDate, start: LocalTime, onChange: (Instant) -> Unit) {
+    val picker = rememberTimePickerState(start.hour, start.minute)
+    val zone = ZoneId.systemDefault()
+    LaunchedEffect(picker, day) {
+        snapshotFlow { picker.hour to picker.minute }.collect { (h, m) -> onChange(Day.on(day, h, m, zone)) }
+    }
+    TimeInput(picker)
+}
 
 /** Breakfast, lunch, dinner or snack, with [picked] lit. */
 @OptIn(ExperimentalLayoutApi::class)

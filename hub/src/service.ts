@@ -253,6 +253,12 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
       return { points: await store.history(trackerId, metric, start, end) };
     },
 
+    async listEntries({ date }) {
+      const day = checkDate(date, 'date');
+      if (day > today()) throw invalid('date is in the future');
+      return { entries: (await store.entriesOn(day)).map(toMessage) };
+    },
+
     async getQuips({ count, clean }) {
       if (count < 1 || count > 20) throw invalid('count must be between 1 and 20');
       return { quips: heckler.pick(await statuses(today()), count, clean) };

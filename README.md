@@ -141,6 +141,10 @@ same clock. Tap something typed on the phone to change its numbers or time, or t
 a food to move it to another meal. A changed entry keeps the old one on the hub, which stops counting.
 What came from Health Connect can only be looked at here: change it in Health Connect.
 
+Use **‹ Earlier** and **Later ›** to look back at past days, and **Log** or **Again** there to fill in
+what you forgot, at a time you pick. Picking a meal starts the clock at its usual time: 8 AM, 12:30,
+7 PM, or 3 PM for a snack.
+
 ## Work on it
 
 The hub needs Node 24, pnpm and Docker. From `hub/`:
