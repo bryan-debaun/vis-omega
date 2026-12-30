@@ -1,6 +1,7 @@
 package dev.bryandebaun.visomega
 
 import dev.bryandebaun.visomega.v1.StepKind
+import dev.bryandebaun.visomega.v1.plannedStep
 import dev.bryandebaun.visomega.v1.stretch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -94,6 +95,40 @@ class RunLogTest {
             assertNull(bad, miles.splitEvery(byTime = true, bad))
             assertNull(bad, miles.splitEvery(byTime = false, bad))
         }
+    }
+
+    @Test
+    fun `takes splits on the erg`() {
+        val erg = RunLog(miles = true, erg = true)
+        val steps = erg.steps(listOf(row("10", "200", "4"), row("2", "0")))!!
+        assertEquals(2500.0, steps[0].meters, 1e-9)
+        assertEquals("2500 m in 12 min", erg.total(steps))
+        assertEquals("10 min · 2500 m (2:00 /500 m) · effort 4", erg.line(steps[0], null))
+        assertEquals(listOf(row("10", "2:00", "4"), row("2", "0")), erg.rows(steps))
+        assertEquals("every 500 m", erg.every(erg.splitEvery(byTime = false, erg.usualSplit)!!))
+        val split = stretch {
+            seconds = 121.0
+            meters = 500.0
+        }
+        assertEquals("500 m in 2:01", erg.line(split))
+    }
+
+    @Test
+    fun `starts from the plan, unless it went by feel`() {
+        val walk = plannedStep {
+            kind = StepKind.STEP_KIND_WARM_UP
+            seconds = 300
+            meters = 402.336
+            effortTo = 2
+        }
+        assertEquals(listOf(StepRow(StepKind.STEP_KIND_WARM_UP, "5", "3")), miles.planned(listOf(walk)))
+        assertEquals(emptyList<StepRow>(), miles.planned(listOf(walk, plannedStep { seconds = 60 })))
+        assertEquals(emptyList<StepRow>(), miles.planned(emptyList()))
+        val rest = plannedStep {
+            kind = StepKind.STEP_KIND_REST
+            seconds = 60
+        }
+        assertEquals(StepRow(StepKind.STEP_KIND_REST, "1", "0"), miles.planned(listOf(walk, rest))[1])
     }
 
     @Test

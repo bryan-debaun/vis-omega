@@ -93,6 +93,7 @@ private fun App(model: AppModel = viewModel()) {
     var showFoods by rememberSaveable { mutableStateOf(false) }
     // The tracker whose day is open, by id.
     var showDay by rememberSaveable { mutableStateOf<String?>(null) }
+    var showBriefing by rememberSaveable { mutableStateOf(false) }
     // The day foods are logged again for, as YYYY-MM-DD, or null for now.
     var foodsDay by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -119,6 +120,16 @@ private fun App(model: AppModel = viewModel()) {
         MealScreen(state, model, onDone = { showMeal = false })
     } else if (showFoods) {
         FoodsScreen(state, model, day = foodsDay?.let(LocalDate::parse), onDone = { showFoods = false })
+    } else if (showBriefing) {
+        BriefingScreen(
+            state,
+            model,
+            onDone = {
+                showBriefing = false
+                // Back to today's own, after looking at others.
+                model.loadBriefing()
+            },
+        )
     } else if (showDay != null && state.trackers.any { it.id == showDay }) {
         DayScreen(
             state,
@@ -144,6 +155,7 @@ private fun App(model: AppModel = viewModel()) {
                 showFoods = true
             },
             onDay = { showDay = it.id },
+            onBriefing = { showBriefing = true },
         )
     }
 }
@@ -156,6 +168,7 @@ private fun TodayScreen(
     onMeal: () -> Unit,
     onAgain: () -> Unit,
     onDay: (Tracker) -> Unit,
+    onBriefing: () -> Unit,
 ) {
     var logging by remember { mutableStateOf<Tracker?>(null) }
     val statuses = state.today?.statusesList.orEmpty().associateBy { it.trackerId }
@@ -205,6 +218,9 @@ private fun TodayScreen(
         for (check in state.today?.checksList.orEmpty()) {
             WorkoutCheckCard(check, state.foodSaving) { end -> model.endWorkout(check, end) }
         }
+
+        // Nothing until the hub has answered, so an older hub just doesn't offer it.
+        if (state.training != null) BriefingCard(state.briefing, state.miles, onBriefing)
 
         for ((group, trackers) in state.trackers.groupBy { it.group }) {
             Text(group, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))

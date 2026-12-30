@@ -1,0 +1,68 @@
+package dev.bryandebaun.visomega
+
+import dev.bryandebaun.visomega.v1.PlannedStep
+import dev.bryandebaun.visomega.v1.StepKind
+import dev.bryandebaun.visomega.v1.plannedStep
+import dev.bryandebaun.visomega.v1.workoutStep
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class BriefingTest {
+    private val miles = RunLog(miles = true)
+    private val erg = RunLog(miles = true, erg = true)
+
+    private fun planned(minutes: Int, meters: Double, from: Int, to: Int, rate: Int = 0): PlannedStep = plannedStep {
+        kind = StepKind.STEP_KIND_WORK
+        seconds = minutes * 60
+        this.meters = meters
+        effortFrom = from
+        effortTo = to
+        strokeRate = rate
+    }
+
+    private fun done(minutes: Int, meters: Double, effort: Int) = workoutStep {
+        kind = StepKind.STEP_KIND_WORK
+        seconds = minutes * 60
+        this.meters = meters
+        this.effort = effort
+    }
+
+    @Test
+    fun `says what each block is`() {
+        assertEquals(
+            "30 min · 6 mph (10:00 /mi) · effort 3 to 4",
+            Briefings.line(planned(30, 3 * 1609.344, 3, 4), miles),
+        )
+        assertEquals(
+            "10 min · 2000 m (2:30 /500 m) · effort 4 · up to 18 strokes a minute",
+            Briefings.line(planned(10, 2000.0, 4, 4, 18), erg),
+        )
+        assertEquals("20 min", Briefings.line(planned(20, 0.0, 0, 0), miles))
+    }
+
+    @Test
+    fun `adds the plan up, without a distance when part of it goes by feel`() {
+        val known = planned(30, 1609.344, 3, 4)
+        assertEquals("60 min · 2 mi · effort up to 6", Briefings.total(listOf(known, planned(30, 1609.344, 5, 6)), miles))
+        assertEquals("60 min · effort up to 4", Briefings.total(listOf(known, planned(30, 0.0, 1, 2)), miles))
+    }
+
+    @Test
+    fun `compares what was done with the plan`() {
+        val plan = listOf(planned(30, 1609.344 * 3, 3, 4))
+        fun with(vararg blocks: dev.bryandebaun.visomega.v1.WorkoutStep) = Briefings.compared(plan, blocks.toList(), miles)
+        assertEquals("Against the plan: as long, as far, as hard as planned.", with(done(30, 1609.344 * 3, 4)))
+        assertEquals(
+            "Against the plan: 5 min longer, 0.5 mi farther, harder than planned.",
+            with(done(35, 1609.344 * 3.5, 7)),
+        )
+        assertEquals(
+            "Against the plan: 10 min shorter, 1 mi less far, easier than planned.",
+            with(done(20, 1609.344 * 2, 2)),
+        )
+        assertEquals("Against the plan: as long, as far.", with(done(30, 1609.344 * 3, 0)))
+        assertNull(with())
+        assertNull(Briefings.compared(emptyList(), listOf(done(30, 1.0, 1)), miles))
+    }
+}

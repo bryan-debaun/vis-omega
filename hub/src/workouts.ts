@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type pg from 'pg';
+import type { PlanStep } from './briefing.ts';
 import { body, heartRate, type Reading, type SplitEvery, splits, stretches } from './splits.ts';
 import { localDate } from './status.ts';
+import { sportOf } from './training.ts';
 
 export type StepKind = 'warm_up' | 'work' | 'rest' | 'cool_down';
 /** A block of a workout at one speed. [effort] is 1 to 10, or 0 when it wasn't rated. */
@@ -20,6 +22,8 @@ export type LoggedWorkout = {
   splits: Result[];
   /** The log of the last workout of the same kind, to start from. */
   last?: Log;
+  /** What was planned for that day and sport. Empty without a plan. */
+  planned: PlanStep[];
 };
 
 /** A workout that looks left running, and when it probably ended. */
@@ -191,15 +195,24 @@ export class Workouts {
 
   /** The workouts that started on a day, earliest first, with what was logged for them. */
   async on(date: string, timeZone: string): Promise<LoggedWorkout[]> {
-    const { rows } = await this.#pool.query<Workout & Omit<LoggedWorkout, 'log' | 'last'>>(
+    const { rows } = await this.#pool.query<
+      Workout & Omit<LoggedWorkout, 'log' | 'last' | 'planned'>
+    >(
       `select id, source, coalesce(title, '') as title, coalesce(exercise_type, 0) as "exerciseType",
          started_at as "startedAt", ended_at as "endedAt"
        from live_workouts where (started_at at time zone $2)::date = $1::date
        order by started_at`,
       [date, timeZone],
     );
+    const plans = await this.#pool.query<{ sport: string; steps: PlanStep[] }>(
+      'select sport, steps from live_workout_plans where plan_date = $1',
+      [date],
+    );
     return await Promise.all(
-      rows.map(async ({ source, ...workout }) => {
+      rows.map(async ({ source, ...found }) => {
+        const sport = sportOf(found.exerciseType);
+        const planned = plans.rows.find((p) => p.sport === sport)?.steps ?? [];
+        const workout = { ...found, planned };
         const log = await this.#log(this.#pool, workout.id);
         if (!log) {
           const last = await this.#lastLike(workout);

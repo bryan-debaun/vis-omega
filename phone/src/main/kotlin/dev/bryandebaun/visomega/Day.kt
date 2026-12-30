@@ -189,12 +189,14 @@ fun DayScreen(
         // A sync or a trim changes the entries, and may have changed the workouts too.
         LaunchedEffect(day, logged) { model.loadWorkouts(day) }
     }
-    workouts?.list?.firstOrNull { it.id == editing }?.let { workout ->
+    val editable = workouts?.list?.firstOrNull { it.id == editing }
+    val log = editable?.let { RunLog.of(it, state.miles) }
+    if (editable != null && log != null) {
         StepsScreen(
-            workout,
-            RunLog(state.miles),
+            editable,
+            log,
             saving = state.foodSaving,
-            onSave = { steps, every -> model.saveSteps(day, workout, steps, every) { editing = null } },
+            onSave = { steps, every -> model.saveSteps(day, editable, steps, every) { editing = null } },
             onDone = { editing = null },
         )
         return
@@ -241,8 +243,8 @@ fun DayScreen(
             for (item in logged) LoggedRow(item, tracker, text, zone) { open = item }
         }
         workouts?.let { found ->
-            for (workout in found.list.filter(RunLog::onFoot)) {
-                WorkoutCard(workout, RunLog(state.miles), zone) { editing = workout.id }
+            for (workout in found.list) {
+                RunLog.of(workout, state.miles)?.let { WorkoutCard(workout, it, zone) { editing = workout.id } }
             }
             found.problem?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
