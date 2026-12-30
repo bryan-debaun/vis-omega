@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type pg from 'pg';
-import { heartRate, type Reading, type SplitEvery, splits, stretches } from './splits.ts';
+import { body, heartRate, type Reading, type SplitEvery, splits, stretches } from './splits.ts';
 import { localDate } from './status.ts';
 
 export type StepKind = 'warm_up' | 'work' | 'rest' | 'cool_down';
@@ -206,6 +206,7 @@ export class Workouts {
           return { ...workout, stepResults: [], splits: [], ...(last && { last }) };
         }
         const readings = await this.#heartRate({ source, ...workout });
+        const { from, blocks } = body(log.steps);
         const results = (parts: ReturnType<typeof stretches>) =>
           parts.map((part) => ({
             seconds: part.seconds,
@@ -216,7 +217,7 @@ export class Workouts {
           ...workout,
           log,
           stepResults: results(stretches(log.steps)),
-          splits: results(splits(log.steps, log.splitEvery)),
+          splits: results(splits(blocks, log.splitEvery, from)),
         };
       }),
     );

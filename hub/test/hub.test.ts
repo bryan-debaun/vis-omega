@@ -1001,13 +1001,15 @@ describe('what was done in a workout', () => {
       { seconds: 1200, meters: 4000, heartRate: 155, heartRateReadings: 2 },
       { seconds: 300, meters: 500, heartRate: 120, heartRateReadings: 1 },
     ]);
-    // Half a kilometer of warm-up, then half at 5 minutes a kilometer.
-    expect(workout?.splits.map((s) => Math.round(s.seconds))).toEqual([450, 300, 300, 300, 450]);
+    // Only the work, so the first one starts after the warm-up.
+    expect(workout?.splits.map((s) => Math.round(s.seconds))).toEqual([300, 300, 300, 300]);
+    expect(workout?.splits[0]).toMatchObject({ heartRate: 150, heartRateReadings: 1 });
     expect(workout?.splits[1]).toMatchObject({ heartRate: 0, heartRateReadings: 0 });
+    expect(workout?.splits[3]).toMatchObject({ heartRate: 160, heartRateReadings: 1 });
 
     await save('r', steps, by({ seconds: 600 }));
     const again = await on('2026-12-19');
-    expect(again[0]?.splits.map((s) => Math.round(s.meters))).toEqual([1500, 2000, 1500]);
+    expect(again[0]?.splits.map((s) => Math.round(s.meters))).toEqual([2000, 2000]);
   });
 
   it('offers the last workout of the same kind to start from', async () => {
