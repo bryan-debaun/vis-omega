@@ -30,6 +30,9 @@ It needs about 1.5 GB of memory and a 1 GB download. Check with `free -h` that `
    sudo docker compose up -d --build --wait
    ```
 
+   A warning that the kernel doesn't support memory limits is fine. Metabase limits its own memory
+   with `METABASE_MEMORY`.
+
 3. Make your sign-in, the connection and the dashboards. Right after an update it may first wait a
    minute for the hub to fill the reports:
 
@@ -46,7 +49,9 @@ It needs about 1.5 GB of memory and a 1 GB download. Check with `free -h` that `
 
    **Never use `tailscale funnel` for it.** Funnel makes an address public.
 
-5. Open the address from step 4 that ends in `:8444`. Sign in as `me@vis-omega.local`, which is only a
+5. Open the address from step 4 that ends in `:8444`, on a device with
+   [Tailscale](https://tailscale.com/download) installed and signed in to the same account. Other
+   devices can't find it, even on your home network. Sign in as `me@vis-omega.local`, which is only a
    name: nothing is sent there. The password is `METABASE_PASSWORD`. To see it, run
    `grep METABASE_PASSWORD .env` on the Pi, and save it in your password manager.
 
@@ -123,6 +128,7 @@ sudo docker compose up -d --wait
 
 | What you see | What to do |
 | --- | --- |
+| The browser can't find the address | Turn Tailscale on. Without it, run `ssh -N -L 3000:127.0.0.1:3000 pi` and open `http://localhost:3000`. |
 | "has not been populated" | The hub is still filling the reports. Wait a minute. |
 | Charts stopped at an old day | `sudo docker compose logs --tail 50 hub`, and look for "reports" |
 | Metabase keeps restarting | It ran out of memory. Set `METABASE_MEMORY=1500m` in `.env` if there is room. |
