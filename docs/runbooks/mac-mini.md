@@ -126,7 +126,7 @@ Run these from the `vis-omega` folder.
 | Task | Command |
 | --- | --- |
 | Update to the latest version | `git pull && docker compose up -d --build --wait` |
-| Send new versions to the phone and TV | `scripts/publish-apps.sh`, after updating the hub |
+| Send new versions to the phone and TV | `scripts/publish-apps.sh`, after updating the hub. See the [README](../../README.md#update-the-apps) for doing it from another computer. |
 | See if it is running | `docker compose ps` |
 | See the Tailscale address | `tailscale serve status` |
 | Read the log | `docker compose logs --tail 50 hub` |
