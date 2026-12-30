@@ -152,6 +152,10 @@ internal fun StepsScreen(
             style = MaterialTheme.typography.bodyMedium,
         )
         Text("Splits", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "From the first Work block to the last, so without the warm-up and cool-down.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,

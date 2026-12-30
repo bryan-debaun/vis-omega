@@ -159,9 +159,10 @@ off. Open **Workout** on the phone, tap **Add speeds** under a run or walk, and 
 speed of each block, with how hard it felt from 1 to 10 if you like. **Same as last time** starts from
 the last one. The distance then comes from the speeds, and each block shows its average heart rate.
 
-Pick splits by distance or by time for each workout. They are worked out from the speeds, so for now
-only a workout with speeds has them. Blocks count from the start of the workout: if the watch was
-started first, begin with a rest at speed 0.
+Pick splits by distance or by time for each workout. They run from the first **Work** block to the
+last, with the rests between but without the warm-up and cool-down. They are worked out from the
+speeds, so for now only a workout with speeds has them. Blocks count from the start of the workout: if
+the watch was started first, begin with a rest at speed 0.
 
 The raw records and the watch's distance are kept, and **Use the watch's distance instead** goes back
 to it. For reports, `live_workout_steps` has every block with its start and end.

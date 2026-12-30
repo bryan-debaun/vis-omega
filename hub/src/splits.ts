@@ -20,10 +20,24 @@ export function stretches(blocks: Block[]): Stretch[] {
   });
 }
 
-/** Cuts a workout every so many seconds or meters. The last one is whatever is left. */
-export function splits(blocks: Block[], { by, every }: SplitEvery): Stretch[] {
+/**
+ * The part of a workout worth splitting: from the first block of work to the last, with the rests
+ * between them. Without any work, that is all of it. [from] is the second it starts.
+ */
+export function body<B extends Block & { kind: string }>(
+  steps: B[],
+): { from: number; blocks: B[] } {
+  const isWork = (step: B) => step.kind === 'work';
+  const first = steps.findIndex(isWork);
+  if (first < 0) return { from: 0, blocks: steps };
+  const from = steps.slice(0, first).reduce((sum, s) => sum + s.seconds, 0);
+  return { from, blocks: steps.slice(first, steps.findLastIndex(isWork) + 1) };
+}
+
+/** Cuts blocks every so many seconds or meters. The last one is whatever is left. */
+export function splits(blocks: Block[], { by, every }: SplitEvery, from = 0): Stretch[] {
   const done: Stretch[] = [];
-  let open: Stretch = { from: 0, seconds: 0, meters: 0 };
+  let open: Stretch = { from, seconds: 0, meters: 0 };
   for (const block of blocks) {
     let left = 1; // the share of this block still to be placed
     while (left > TINY) {

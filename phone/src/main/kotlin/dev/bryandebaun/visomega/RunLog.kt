@@ -57,10 +57,11 @@ class RunLog(miles: Boolean) {
     fun total(steps: List<WorkoutStep>): String =
         "${distance(steps.sumOf { it.meters })} in ${trimmed(steps.sumOf { it.seconds } / 60.0)} min"
 
-    /** "12 min · 5 mph · effort 4 · 140 bpm". */
+    /** "12 min · 5 mph (12:00 /mi) · effort 4 · 140 bpm". */
     fun line(step: WorkoutStep, result: Stretch?): String = listOfNotNull(
         "${trimmed(step.seconds / 60.0)} min",
-        "${trimmed(speed(step))} $speedUnit",
+        "${trimmed(speed(step))} $speedUnit" +
+            (pace(step.seconds.toDouble(), step.meters)?.let { " ($it)" } ?: ""),
         if (step.effort > 0) "effort ${step.effort}" else null,
         result?.let(::heartRate),
     ).joinToString(" · ")
@@ -68,8 +69,7 @@ class RunLog(miles: Boolean) {
     /** "0.5 mi in 4:50 · 9:40 /mi · 151 bpm". A whole mile is its own pace, so it isn't said twice. */
     fun line(split: Stretch): String = listOfNotNull(
         "${distance(split.meters)} in ${clock(split.seconds)}",
-        // Standing still has no pace.
-        if (split.meters >= 1 && abs(split.meters - meters) >= 1) "${clock(split.seconds / split.meters * meters)} /$distanceUnit" else null,
+        if (abs(split.meters - meters) >= 1) pace(split.seconds, split.meters) else null,
         heartRate(split),
     ).joinToString(" · ")
 
@@ -96,6 +96,10 @@ class RunLog(miles: Boolean) {
             }
         }
     }
+
+    /** "12:00 /mi". Standing still has none. */
+    private fun pace(seconds: Double, distance: Double): String? =
+        if (distance >= 1) "${clock(seconds / distance * meters)} /$distanceUnit" else null
 
     private fun speed(step: WorkoutStep): Double = step.meters / meters / step.seconds * 3600
 

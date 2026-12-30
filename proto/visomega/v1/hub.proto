@@ -227,7 +227,8 @@ message Workout {
   SplitEvery split_every = 7;
   // One for each step.
   repeated Stretch step_results = 8;
-  // The last one is whatever was left.
+  // From the first block of work to the last, so without the warm-up and cool-down. The last one is
+  // whatever was left.
   repeated Stretch splits = 9;
   // What was logged for the last workout of the same kind before this one, to start from.
   repeated WorkoutStep last_steps = 10;

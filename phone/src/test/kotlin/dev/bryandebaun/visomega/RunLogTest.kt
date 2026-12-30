@@ -56,9 +56,11 @@ class RunLogTest {
             heartRate = 139.6
             heartRateReadings = 100
         }
-        assertEquals("12 min · 5 mph · effort 4 · 140 bpm", miles.line(step, read))
-        assertEquals("12 min · 5 mph · effort 4", miles.line(step, stretch { }))
-        assertEquals("12 min · 8.05 km/h · effort 4", km.line(step, null))
+        assertEquals("12 min · 5 mph (12:00 /mi) · effort 4 · 140 bpm", miles.line(step, read))
+        assertEquals("12 min · 5 mph (12:00 /mi) · effort 4", miles.line(step, stretch { }))
+        assertEquals("12 min · 8.05 km/h (7:27 /km) · effort 4", km.line(step, null))
+        val still = miles.steps(listOf(row("2", "0")))!!.single()
+        assertEquals("2 min · 0 mph", miles.line(still, null))
     }
 
     @Test

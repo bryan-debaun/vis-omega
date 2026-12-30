@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heartRate, splits, stretches } from '../src/splits.ts';
+import { body, heartRate, splits, stretches } from '../src/splits.ts';
 
 const block = (minutes: number, meters: number) => ({ seconds: minutes * 60, meters });
 const MILE = 1609.344;
@@ -62,6 +62,30 @@ describe('splits', () => {
       );
     }
     expect(splits([], { by: 'meters', every: 400 })).toEqual([]);
+  });
+});
+
+describe('body', () => {
+  const step = (kind: string, minutes: number) => ({ kind, ...block(minutes, minutes * 100) });
+
+  it('leaves out what comes before and after the work, but not the rests in it', () => {
+    const work = [step('work', 4), step('rest', 1), step('work', 4)];
+    const run = [
+      step('rest', 1),
+      step('warm_up', 5),
+      ...work,
+      step('rest', 2),
+      step('cool_down', 5),
+    ];
+    expect(body(run)).toEqual({ from: 360, blocks: work });
+    const [first] = splits(work, { by: 'seconds', every: 60 }, 360);
+    expect(first).toMatchObject({ from: 360, seconds: 60 });
+  });
+
+  it('is all of it when nothing is marked as work', () => {
+    const run = [step('warm_up', 5), step('cool_down', 5)];
+    expect(body(run)).toEqual({ from: 0, blocks: run });
+    expect(body([])).toEqual({ from: 0, blocks: [] });
   });
 });
 
