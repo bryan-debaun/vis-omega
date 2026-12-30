@@ -77,7 +77,7 @@ hand is added on top, so log only what the app can't see.
 The trackers use a few numbers from Health Connect. The hub also keeps every record you allow in
 full, such as heart rate through the day, sleep stages and workout types, so it can be used later.
 They are in the `health_records` table as JSON, apart from the entries, and don't affect the
-ratings. An edited record is kept next to its earlier version; `live_health_records` shows the
+ratings, except that an edited or deleted workout corrects its entries. An edited record is kept next to its earlier version; `live_health_records` shows the
 newest of each. In the phone app, tap **Allow Health Connect** in Settings to choose what to share.
 
 Without permission for past data, Health Connect gives an app only the last 30 days. Workout routes
@@ -140,6 +140,17 @@ breakfast, 11 to 3:59 lunch, 4 to 9:59 dinner, otherwise a snack. Food logged wi
 same clock. Tap something typed on the phone to change its numbers or time, or to remove it, and
 a food to move it to another meal. A changed entry keeps the old one on the hub, which stops counting.
 What came from Health Connect can only be looked at here: change it in Health Connect.
+
+## A workout left running
+
+If the watch stops reading your heart rate 5 minutes or more before a workout ends, the phone asks
+whether it was left running, and offers to trim it. On foot, it suggests the minute your steps
+stopped; otherwise, when the heart rate did. Nothing changes until you answer, and it asks about the
+last two weeks only.
+
+Trimming corrects the minutes and distance. The raw record stays as the watch sent it, and the
+`live_workouts` view has the corrected end. If you change or delete a workout in the app that
+recorded it, the next sync corrects its entries too.
 
 Use **‹ Earlier** and **Later ›** to look back at past days, and **Log** or **Again** there to fill in
 what you forgot, at a time you pick. Picking a meal starts the clock at its usual time: 8 AM, 12:30,

@@ -232,7 +232,11 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
         // Taken before reading, so a change made while we read is not missed.
         const change = changes.next;
         const date = today();
-        const [current, entries] = await Promise.all([statuses(date), store.entriesOn(date)]);
+        const [current, entries, checks] = await Promise.all([
+          statuses(date),
+          store.entriesOn(date),
+          store.workouts.leftRunning(now()),
+        ]);
         yield {
           date,
           statuses: current.map(({ tracker, state, daysOff, values }) => ({
@@ -242,6 +246,12 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
             values,
           })),
           entries: entries.map(toMessage),
+          checks: checks.map((c) => ({
+            ...c,
+            startedAt: timestampFromDate(c.startedAt),
+            recordedEnd: timestampFromDate(c.recordedEnd),
+            suggestedEnd: timestampFromDate(c.suggestedEnd),
+          })),
         };
         await nextWake(change, context.signal);
       }
@@ -367,7 +377,27 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
           data: checkObject(data, 'data'),
         };
       });
-      return { added: await store.archive(type, checked, deletedIds) };
+      const added = await store.archive(type, checked, deletedIds);
+      if (type === 'ExerciseSession') {
+        const ids = [...checked.map((r) => r.id), ...deletedIds];
+        const corrected = await store.workouts.correct(ids, timeZone);
+        if (corrected || added > 0) changes.announce();
+      }
+      return { added };
+    },
+
+    async setWorkoutEnd({ id, recordedEnd, endedAt }) {
+      if (!id) throw invalid('id is missing');
+      const recorded = checkTime(recordedEnd, 'recorded_end');
+      const end = checkTime(endedAt, 'ended_at');
+      if (end > recorded) throw invalid('ended_at is after recorded_end');
+      if (!(await changing(store.workouts.setEnd(id, recorded, end, timeZone)))) {
+        throw new ConnectError(
+          'that workout has changed, or starts later',
+          Code.FailedPrecondition,
+        );
+      }
+      return {};
     },
 
     async readMeal({ photo, note }, context) {

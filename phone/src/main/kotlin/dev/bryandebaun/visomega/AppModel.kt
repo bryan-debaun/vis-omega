@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.connectrpc.Code
 import com.connectrpc.ConnectException
+import com.google.protobuf.Timestamp
 import dev.bryandebaun.visomega.v1.AppRelease
 import dev.bryandebaun.visomega.v1.Entry
 import dev.bryandebaun.visomega.v1.Food
@@ -13,6 +14,7 @@ import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.ReadMealResponse
 import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
+import dev.bryandebaun.visomega.v1.WorkoutCheck
 import dev.bryandebaun.visomega.v1.food
 import java.time.Instant
 import java.time.LocalDate
@@ -250,6 +252,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         for (e in entries) hub.undo(Day.removeId(e), e.id)
         say("Removed.")
         onRemoved()
+    }
+
+    /** Answers a workout that looks left running. The hub corrects its entries and stops asking. */
+    fun endWorkout(check: WorkoutCheck, end: Timestamp) = foodWork {
+        settings.hub().setWorkoutEnd(check, end)
+        say(if (end == check.recordedEnd) "Kept as it was." else "Trimmed.")
     }
 
     fun useMiles(miles: Boolean) {

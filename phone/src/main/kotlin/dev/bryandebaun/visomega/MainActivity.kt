@@ -202,6 +202,10 @@ private fun TodayScreen(
             }
         }
 
+        for (check in state.today?.checksList.orEmpty()) {
+            WorkoutCheckCard(check, state.foodSaving) { end -> model.endWorkout(check, end) }
+        }
+
         for ((group, trackers) in state.trackers.groupBy { it.group }) {
             Text(group, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
             for (tracker in trackers) {

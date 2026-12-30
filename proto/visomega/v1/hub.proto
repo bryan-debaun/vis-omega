@@ -29,8 +29,11 @@ service HubService {
   rpc SaveFood(SaveFoodRequest) returns (SaveFoodResponse);
   // Takes a food off the list. Days already logged keep it.
   rpc RemoveFood(RemoveFoodRequest) returns (RemoveFoodResponse);
-  // Keeps raw Health Connect records for later. They don't affect trackers. Safe to retry.
+  // Keeps raw Health Connect records for later. They don't affect trackers, except that a workout
+  // changed or deleted on the phone corrects the entries it made. Safe to retry.
   rpc ArchiveHealth(ArchiveHealthRequest) returns (ArchiveHealthResponse);
+  // Answers a WorkoutCheck, and corrects the workout's entries. The raw record stays as it was.
+  rpc SetWorkoutEnd(SetWorkoutEndRequest) returns (SetWorkoutEndResponse);
   // The newest version of an app on the hub. The file itself is a plain GET with the same token.
   rpc GetAppRelease(GetAppReleaseRequest) returns (GetAppReleaseResponse);
 }
@@ -142,7 +145,33 @@ message WatchTodayResponse {
   repeated TrackerStatus statuses = 2;
   // What was logged today, newest first.
   repeated Entry entries = 3;
+  // Workouts from the last two weeks that look left running, newest first. Each stays until it's
+  // answered with SetWorkoutEnd.
+  repeated WorkoutCheck checks = 4;
 }
+
+// A workout that went on well after the watch stopped reading a heart rate.
+message WorkoutCheck {
+  string id = 1;
+  // What the watch called it, such as "Timed run". May be empty.
+  string title = 2;
+  google.protobuf.Timestamp started_at = 3;
+  google.protobuf.Timestamp recorded_end = 4;
+  // When it probably ended.
+  google.protobuf.Timestamp suggested_end = 5;
+  // Whether that is where the steps stopped. Otherwise it's where the heart rate did.
+  bool from_steps = 6;
+}
+
+message SetWorkoutEndRequest {
+  string id = 1;
+  // As in the WorkoutCheck, so an answer never applies to a workout that has changed since.
+  google.protobuf.Timestamp recorded_end = 2;
+  // When it really ended. The same as recorded_end to keep it as it is.
+  google.protobuf.Timestamp ended_at = 3;
+}
+
+message SetWorkoutEndResponse {}
 
 message GetHistoryRequest {
   string tracker_id = 1;
