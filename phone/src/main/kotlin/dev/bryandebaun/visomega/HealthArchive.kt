@@ -70,11 +70,12 @@ class HealthArchive(private val client: HealthConnectClient, private val hub: Hu
         do {
             val response = client.getChanges(token)
             if (response.changesTokenExpired) return false
-            send(
-                name,
-                response.changes.filterIsInstance<UpsertionChange>().map { raw(it.record) },
-                response.changes.filterIsInstance<DeletionChange>().map { it.recordId },
-            )
+            val records = response.changes.filterIsInstance<UpsertionChange>().map { raw(it.record) }
+            // Fitbit updates a night or a workout by deleting it and putting it back under the same
+            // id. That is listed as both, in no useful order, so a record that is here isn't gone.
+            val here = records.mapTo(mutableSetOf()) { it.id }
+            val deleted = response.changes.filterIsInstance<DeletionChange>().map { it.recordId }
+            send(name, records, deleted.filter { it !in here })
             token = response.nextChangesToken
             settings.setArchiveToken(name, allHistory, token)
         } while (response.hasMore)
