@@ -10,6 +10,7 @@ import {
   TrackerState,
 } from '../gen/visomega/v1/hub_pb.js';
 import { isApp, latestRelease } from './apps.ts';
+import { type History, type Plan, plan, type Sport, usualMinutes } from './briefing.ts';
 import { facts, MEASURES, ratings, WINDOW_DAYS } from './card.ts';
 import { ACTIVITY, type ConfigSource } from './config.ts';
 import { type Daily, fillDays, fillToday, type Targets } from './daily.ts';
@@ -19,6 +20,13 @@ import type { Profile } from './profile.ts';
 import type { Heckler } from './quips.ts';
 import { localDate, type State } from './status.ts';
 import { ReplaceError, type Store, type StoredEntry } from './store.ts';
+import {
+  checkMinutes,
+  checkSport,
+  checkTraining,
+  toBriefing,
+  toTraining,
+} from './training-messages.ts';
 import { checkSplit, checkSteps, toWorkout } from './workout-messages.ts';
 
 export type Deps = {
@@ -103,6 +111,9 @@ function checkDate(text: string, name: string): string {
   return text;
 }
 
+/** 0 for Monday to 6 for Sunday. */
+const weekday = (date: string): number => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+
 /** Wakes every open stream when something is logged or the config changes. */
 class Changes {
   #next = Promise.withResolvers<void>();
@@ -159,6 +170,19 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
       }
       throw error;
     }
+  };
+
+  /** Works out today's plan for a sport from what was done before. 0 minutes is the usual. */
+  const planFor = async (
+    sport: Sport,
+    minutes: number,
+  ): Promise<{ plan: Plan; history: History }> => {
+    const [history, training] = await Promise.all([
+      store.training.history(sport, today(), timeZone),
+      store.training.settings(),
+    ]);
+    const length = minutes || usualMinutes(sport, training.minutes, history);
+    return { plan: plan(sport, length, history, training.ergSplit), history };
   };
 
   return {
@@ -411,6 +435,34 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
       if (!(await changing(store.workouts.logSteps(workoutId, log, timeZone)))) {
         throw new ConnectError('there is no such workout', Code.NotFound);
       }
+      return {};
+    },
+
+    async getBriefing({ sport: asked, minutes }) {
+      const date = today();
+      const wanted = checkSport(asked);
+      const length = checkMinutes(minutes);
+      const training = await store.training.settings();
+      const sport =
+        wanted ?? (await store.training.plannedOn(date)) ?? training.week[weekday(date)];
+      if (!sport) return { training: toTraining(training) };
+      const kept = await store.training.plan(date, sport);
+      const saved = kept && (length === 0 || length === kept.minutes) ? kept : undefined;
+      const { history, plan: made } = await planFor(sport, length);
+      const briefing = toBriefing(sport, saved ?? made, history, training.ergSplit, !!saved);
+      return { briefing, training: toTraining(training) };
+    },
+
+    async savePlan({ sport: asked, minutes }) {
+      const sport = checkSport(asked);
+      if (!sport) throw invalid('sport is missing');
+      const { plan: made } = await planFor(sport, checkMinutes(minutes));
+      await store.training.savePlan(today(), sport, made);
+      return {};
+    },
+
+    async saveTraining({ training }) {
+      await store.training.saveSettings(checkTraining(training));
       return {};
     },
 

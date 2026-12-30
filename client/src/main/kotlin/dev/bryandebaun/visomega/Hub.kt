@@ -13,11 +13,14 @@ import com.google.protobuf.timestamp
 import dev.bryandebaun.visomega.v1.AppRelease
 import dev.bryandebaun.visomega.v1.Entry
 import dev.bryandebaun.visomega.v1.Food
+import dev.bryandebaun.visomega.v1.GetBriefingResponse
 import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.HubServiceClient
 import dev.bryandebaun.visomega.v1.ReadMealResponse
 import dev.bryandebaun.visomega.v1.SplitEvery
+import dev.bryandebaun.visomega.v1.Sport
 import dev.bryandebaun.visomega.v1.Tracker
+import dev.bryandebaun.visomega.v1.Training
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
 import dev.bryandebaun.visomega.v1.Workout
 import dev.bryandebaun.visomega.v1.WorkoutCheck
@@ -25,6 +28,7 @@ import dev.bryandebaun.visomega.v1.WorkoutStep
 import dev.bryandebaun.visomega.v1.archiveHealthRequest
 import dev.bryandebaun.visomega.v1.entry
 import dev.bryandebaun.visomega.v1.getAppReleaseRequest
+import dev.bryandebaun.visomega.v1.getBriefingRequest
 import dev.bryandebaun.visomega.v1.getCardRequest
 import dev.bryandebaun.visomega.v1.getQuipsRequest
 import dev.bryandebaun.visomega.v1.healthRecord
@@ -37,6 +41,8 @@ import dev.bryandebaun.visomega.v1.logWorkoutStepsRequest
 import dev.bryandebaun.visomega.v1.readMealRequest
 import dev.bryandebaun.visomega.v1.removeFoodRequest
 import dev.bryandebaun.visomega.v1.saveFoodRequest
+import dev.bryandebaun.visomega.v1.savePlanRequest
+import dev.bryandebaun.visomega.v1.saveTrainingRequest
 import dev.bryandebaun.visomega.v1.setWorkoutEndRequest
 import dev.bryandebaun.visomega.v1.undoEntryRequest
 import dev.bryandebaun.visomega.v1.watchTodayRequest
@@ -219,6 +225,28 @@ class Hub(address: String, token: String) {
             },
             headers,
         ).getOrThrow()
+    }
+
+    /** What to do in today's workout. Without a [sport], whatever the week says; 0 [minutes] is the usual. */
+    suspend fun briefing(sport: Sport = Sport.SPORT_UNSPECIFIED, minutes: Int = 0): GetBriefingResponse {
+        val request = getBriefingRequest {
+            this.sport = sport
+            this.minutes = minutes
+        }
+        return client.getBriefing(request, headers).getOrThrow()
+    }
+
+    /** Works today's plan out again and keeps it. */
+    suspend fun savePlan(sport: Sport, minutes: Int) {
+        val request = savePlanRequest {
+            this.sport = sport
+            this.minutes = minutes
+        }
+        client.savePlan(request, headers).getOrThrow()
+    }
+
+    suspend fun saveTraining(training: Training) {
+        client.saveTraining(saveTrainingRequest { this.training = training }, headers).getOrThrow()
     }
 
     /** Keeps raw health records on the hub. Returns how many it did not have yet. */

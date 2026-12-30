@@ -14,7 +14,7 @@ import { createConnectTransport, createGrpcTransport } from '@connectrpc/connect
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { HubService, MealKind, StepKind, TrackerState } from '../gen/visomega/v1/hub_pb.js';
+import { HubService, MealKind, Sport, StepKind, TrackerState } from '../gen/visomega/v1/hub_pb.js';
 import { type Config, type ConfigSource, loadConfig } from '../src/config.ts';
 import type { Daily, Targets } from '../src/daily.ts';
 import { MealError, type MealReader } from '../src/meal.ts';
@@ -1066,5 +1066,118 @@ describe('what was done in a workout', () => {
     expect(await codeOf(save('r', steps, by({ seconds: 1 })))).toBe('InvalidArgument');
     expect(await codeOf(hub.logWorkoutSteps({ workoutId: 'r', steps }))).toBe('InvalidArgument');
     expect(await values()).toEqual({ minutes: 30, distance: 4 });
+  });
+});
+
+describe('briefings', () => {
+  const { UNSPECIFIED: NONE, RUN, ERG, SOCCER } = Sport;
+  // The test clock is on a Sunday.
+  const week = [NONE, SOCCER, NONE, ERG, NONE, NONE, RUN];
+  const save = (training: { week?: Sport[]; minutes?: number; ergSplit?: number } = {}) =>
+    hub.saveTraining({ training: { week, minutes: 45, ergSplit: 120, ...training } });
+  const get = (sport: Sport = NONE, minutes = 0) => hub.getBriefing({ sport, minutes });
+
+  /** A run some days ago with one block of work: 30 minutes at 2.5 m/s. */
+  async function ran(days: number, effort: number) {
+    const id = `run${days}`;
+    const start = daysAgo(days);
+    const end = new Date(start.getTime() + 1800_000);
+    const times = { startedAt: timestampFromDate(start), endedAt: timestampFromDate(end) };
+    await hub.logEntry({
+      entry: {
+        id: entryId(id, 'minutes'),
+        trackerId: 'workout',
+        metricId: 'minutes',
+        value: 30,
+        occurredAt: times.startedAt,
+        source: 'fitbit',
+        activity: 'running',
+      },
+    });
+    const data = JSON.stringify({ title: 'Run', exerciseType: 56 });
+    const record = { id, source: 'watch', ...times, modifiedAt: times.endedAt, data };
+    await hub.archiveHealth({ type: 'ExerciseSession', records: [record] });
+    await hub.logWorkoutSteps({
+      workoutId: id,
+      steps: [{ kind: StepKind.WORK, seconds: 1800, meters: 4500, effort }],
+      splitEvery: { every: { case: 'meters', value: 1000 } },
+    });
+  }
+
+  it('has nothing to say until the week is set', async () => {
+    const { briefing, training } = await get();
+    expect(briefing).toBeUndefined();
+    expect(training).toMatchObject({ week: Array(7).fill(NONE), minutes: 45, ergSplit: 0 });
+  });
+
+  it('plans what the week says for today, or any sport asked for', async () => {
+    await save();
+    const { briefing, training } = await get();
+    expect(briefing).toMatchObject({ sport: RUN, minutes: 45, saved: false, mostMeters: 0 });
+    expect(training).toMatchObject({ week, minutes: 45, ergSplit: 120 });
+    expect((await get(ERG)).briefing?.title).toContain('erg');
+    now = new Date('2026-12-21T18:00:00Z');
+    expect((await get()).briefing).toBeUndefined();
+  });
+
+  it('works the speed and the distance out from the log', async () => {
+    await save();
+    await ran(3, 4);
+    const { briefing } = await get();
+    const [, main] = briefing?.steps ?? [];
+    expect((main?.meters ?? 0) / (main?.seconds ?? 1)).toBeCloseTo(2.5, 1);
+    expect(briefing?.mostMeters).toBeCloseTo(4950, 6);
+    const far = briefing?.steps.reduce((sum, s) => sum + s.meters, 0) ?? 0;
+    expect(far).toBeGreaterThan(4500);
+    expect(far).toBeLessThanOrEqual(4950);
+  });
+
+  it('keeps the plan as it was, and shows it next to the workout', async () => {
+    await save();
+    await hub.savePlan({ sport: RUN, minutes: 30 });
+    const { briefing } = await get();
+    expect(briefing).toMatchObject({ minutes: 30, saved: true });
+    await ran(3, 4); // Would change the plan, if it weren't kept.
+    expect((await get()).briefing?.steps).toEqual(briefing?.steps);
+    expect((await get(RUN, 60)).briefing).toMatchObject({ minutes: 60, saved: false });
+
+    await ran(0, 5);
+    const { workouts } = await hub.listWorkouts({ date: '2026-12-20' });
+    expect(workouts[0]?.plannedSteps).toEqual(briefing?.steps);
+    const before = await hub.listWorkouts({ date: '2026-12-17' });
+    expect(before.workouts[0]?.plannedSteps).toEqual([]);
+  });
+
+  it('opens what was planned today, whatever the week says', async () => {
+    await save();
+    await hub.savePlan({ sport: ERG, minutes: 0 });
+    expect((await get()).briefing).toMatchObject({ sport: ERG, saved: true });
+  });
+
+  it('sends sources with every tip that claims research', async () => {
+    for (const sport of [RUN, ERG, Sport.RIDE, SOCCER]) {
+      const { briefing } = await get(sport);
+      expect(briefing?.tips.length).toBeGreaterThan(2);
+      for (const tip of briefing?.tips ?? []) {
+        expect(tip.sources.length > 0).toBe(tip.evidence !== 0);
+        for (const source of tip.sources) expect(source.url).toMatch(/^https:/);
+      }
+    }
+  });
+
+  it('refuses what makes no sense', async () => {
+    for (const bad of [
+      { week: [RUN] },
+      { minutes: 5 },
+      { ergSplit: 10 },
+      { ergSplit: Number.NaN },
+    ]) {
+      expect(await codeOf(save(bad))).toBe('InvalidArgument');
+    }
+    expect(await codeOf(hub.saveTraining({}))).toBe('InvalidArgument');
+    expect(await codeOf(get(RUN, 5))).toBe('InvalidArgument');
+    expect(await codeOf(get(99 as Sport))).toBe('InvalidArgument');
+    expect(await codeOf(hub.savePlan({ minutes: 30 }))).toBe('InvalidArgument');
+    await expect(pool.query('delete from workout_plans')).rejects.toThrow('append-only');
   });
 });

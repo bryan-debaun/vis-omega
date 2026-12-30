@@ -1,6 +1,7 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
+  PlannedStepSchema,
   type SplitEvery as SplitEveryMessage,
   SplitEverySchema,
   StepKind,
@@ -13,7 +14,7 @@ import { invalid } from './invalid.ts';
 import type { SplitEvery } from './splits.ts';
 import type { StepKind as Kind, Log, LoggedWorkout, Result, Step } from './workouts.ts';
 
-const KINDS: Record<Kind, StepKind> = {
+export const KINDS: Record<Kind, StepKind> = {
   warm_up: StepKind.WARM_UP,
   work: StepKind.WORK,
   rest: StepKind.REST,
@@ -62,7 +63,7 @@ const toStretch = ({ seconds, meters, bpm, readings }: Result) =>
   create(StretchSchema, { seconds, meters, heartRate: bpm, heartRateReadings: readings });
 
 export function toWorkout(workout: LoggedWorkout): MessageInitShape<typeof WorkoutSchema> {
-  const { log, last, startedAt, endedAt, stepResults, splits, ...rest } = workout;
+  const { log, last, planned, startedAt, endedAt, stepResults, splits, ...rest } = workout;
   const before = last && toLog(last);
   return {
     ...rest,
@@ -71,6 +72,7 @@ export function toWorkout(workout: LoggedWorkout): MessageInitShape<typeof Worko
     endedAt: timestampFromDate(endedAt),
     stepResults: stepResults.map(toStretch),
     splits: splits.map(toStretch),
+    plannedSteps: planned.map((s) => create(PlannedStepSchema, { ...s, kind: KINDS[s.kind] })),
     ...(before && { lastSteps: before.steps, lastSplitEvery: before.splitEvery }),
   };
 }

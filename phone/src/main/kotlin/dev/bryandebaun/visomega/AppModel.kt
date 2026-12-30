@@ -8,12 +8,15 @@ import com.connectrpc.Code
 import com.connectrpc.ConnectException
 import com.google.protobuf.Timestamp
 import dev.bryandebaun.visomega.v1.AppRelease
+import dev.bryandebaun.visomega.v1.Briefing
 import dev.bryandebaun.visomega.v1.Entry
 import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.ReadMealResponse
 import dev.bryandebaun.visomega.v1.SplitEvery
+import dev.bryandebaun.visomega.v1.Sport
 import dev.bryandebaun.visomega.v1.Tracker
+import dev.bryandebaun.visomega.v1.Training
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
 import dev.bryandebaun.visomega.v1.Workout
 import dev.bryandebaun.visomega.v1.WorkoutCheck
@@ -59,6 +62,11 @@ data class UiState(
     val pastDay: PastDay? = null,
     /** The synced workouts of the day that is open. Null until they are loaded. */
     val workouts: DayWorkouts? = null,
+    /** Today's plan, or the one being looked at. Null when nothing is planned, or it isn't loaded. */
+    val briefing: Briefing? = null,
+    val briefingProblem: String? = null,
+    /** Which day is for what. Null until it is loaded. */
+    val training: Training? = null,
 )
 
 /** One day's synced workouts, or why they can't be shown. */
@@ -145,7 +153,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     val hub = settings.hub()
                     val trackers = hub.trackers()
                     _state.update { it.copy(trackers = trackers) }
+                    loadBriefing()
                     hub.today().collect { today ->
+                        if (_state.value.today.let { it != null && it.date != today.date }) loadBriefing()
                         // A new cadence or tracker arrives as a change too, so refresh the list.
                         val latest = if (today.statusesCount != _state.value.trackers.size) hub.trackers() else null
                         val quip = runCatching { hub.quip() }.getOrNull()
@@ -293,6 +303,42 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             _state.update { it.copy(workouts = loaded) }
         }
+    }
+
+    private var briefingJob: Job? = null
+
+    /** Gets today's plan. Without a [sport], the one saved for today or the one the week names. */
+    fun loadBriefing(sport: Sport = Sport.SPORT_UNSPECIFIED, minutes: Int = 0) {
+        briefingJob?.cancel()
+        briefingJob = viewModelScope.launch {
+            try {
+                val found = settings.hub().briefing(sport, minutes)
+                _state.update {
+                    it.copy(
+                        briefing = if (found.hasBriefing()) found.briefing else null,
+                        briefingProblem = null,
+                        training = found.training,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(briefingProblem = describe(e)) }
+            }
+        }
+    }
+
+    fun savePlan(sport: Sport, minutes: Int) = foodWork {
+        settings.hub().savePlan(sport, minutes)
+        loadBriefing(sport)
+        say("Planned.")
+    }
+
+    fun saveTraining(training: Training, onSaved: () -> Unit) = foodWork {
+        settings.hub().saveTraining(training)
+        loadBriefing()
+        say("Saved.")
+        onSaved()
     }
 
     fun useMiles(miles: Boolean) {

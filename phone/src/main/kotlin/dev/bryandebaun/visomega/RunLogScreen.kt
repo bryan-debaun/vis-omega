@@ -49,7 +49,7 @@ private val clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
 private fun title(workout: Workout): String = workout.title.ifEmpty { "Workout" }
 
-/** A run or walk: what was done in it, and its splits. */
+/** A run, walk or erg piece: what was planned, what was done in it, and its splits. */
 @Composable
 internal fun WorkoutCard(workout: Workout, log: RunLog, zone: ZoneId, onEdit: () -> Unit) {
     val started = clock.format(Instant.ofEpochSecond(workout.startedAt.seconds).atZone(zone))
@@ -59,9 +59,19 @@ internal fun WorkoutCard(workout: Workout, log: RunLog, zone: ZoneId, onEdit: ()
                 "${title(workout)} · $started · ${RunLog.minutes(workout)} min",
                 style = MaterialTheme.typography.titleMedium,
             )
+            if (workout.plannedStepsCount > 0) {
+                Text(
+                    "Planned: ${Briefings.total(workout.plannedStepsList, log)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             if (workout.stepsCount == 0) {
                 Text(
-                    "On a treadmill, the watch guesses the distance from your steps. Add the speeds to correct it and see splits.",
+                    if (log.erg) {
+                        "The watch can't see the erg. Add your splits to log the distance."
+                    } else {
+                        "On a treadmill, the watch guesses the distance from your steps. Add the speeds to correct it and see splits."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                 )
             } else {
@@ -70,6 +80,9 @@ internal fun WorkoutCard(workout: Workout, log: RunLog, zone: ZoneId, onEdit: ()
                         "${RunLog.name(step.kind)}: ${log.line(step, workout.stepResultsList.getOrNull(i))}",
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                }
+                Briefings.compared(workout.plannedStepsList, workout.stepsList, log)?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium)
                 }
                 Text(
                     "Splits ${log.every(workout.splitEvery)}",
@@ -80,7 +93,7 @@ internal fun WorkoutCard(workout: Workout, log: RunLog, zone: ZoneId, onEdit: ()
                     Text("${i + 1}. ${log.line(split)}", style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            OutlinedButton(onClick = onEdit) { Text(if (workout.stepsCount == 0) "Add speeds" else "Change") }
+            OutlinedButton(onClick = onEdit) { Text(if (workout.stepsCount > 0) "Change" else if (log.erg) "Add splits" else "Add speeds") }
         }
     }
 }
@@ -114,7 +127,7 @@ internal fun StepsScreen(
         else -> null
     }
     var byTime by rememberSaveable { mutableStateOf(before?.let(log::byTime) ?: false) }
-    var every by rememberSaveable { mutableStateOf(before?.let(log::typed) ?: "1") }
+    var every by rememberSaveable { mutableStateOf(before?.let(log::typed) ?: log.usualSplit) }
     var clearing by remember { mutableStateOf(false) }
     val steps = log.steps(rows)?.takeIf { it.isNotEmpty() }
     val split = log.splitEvery(byTime, every)
@@ -125,17 +138,26 @@ internal fun StepsScreen(
     ) {
         Text(title(workout), style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Add a block for each speed, in order. Effort is how hard it felt, from 1 to 10, and can stay empty. " +
-                "If you started the watch before the treadmill, begin with a rest at speed 0.",
+            "Add a block for each ${if (log.erg) "piece" else "speed"}, in order. Effort is how hard it felt, from 1 to 10, and can stay empty. " +
+                "If you started the watch early, begin with a rest at 0.",
             style = MaterialTheme.typography.bodySmall,
         )
-        if (!logged && workout.lastStepsCount > 0) {
-            OutlinedButton(
-                onClick = {
-                    rows.clear()
-                    rows += log.rows(workout.lastStepsList)
-                },
-            ) { Text("Same as last time") }
+        val starts = listOf(
+            "As planned" to log.planned(workout.plannedStepsList),
+            "Same as last time" to log.rows(workout.lastStepsList),
+        )
+        if (!logged) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((name, start) in starts) {
+                    if (start.isEmpty()) continue
+                    OutlinedButton(
+                        onClick = {
+                            rows.clear()
+                            rows += start
+                        },
+                    ) { Text(name) }
+                }
+            }
         }
         rows.forEachIndexed { i, row ->
             StepCard(row, log.speedUnit, onChange = { rows[i] = it }, onRemove = { rows.removeAt(i) })
@@ -145,7 +167,7 @@ internal fun StepsScreen(
         }
         Text(
             if (steps == null) {
-                "Every block needs minutes and a speed."
+                "Every block needs minutes and ${if (log.erg) "a split, such as 220 for 2:20" else "a speed"}."
             } else {
                 "${log.total(steps)}. The watch recorded ${RunLog.minutes(workout)} min."
             },
@@ -163,7 +185,7 @@ internal fun StepsScreen(
             FilterChip(
                 selected = !byTime,
                 onClick = {
-                    if (byTime) every = "1"
+                    if (byTime) every = log.usualSplit
                     byTime = false
                 },
                 label = { Text("Distance") },

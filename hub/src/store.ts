@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import pg from 'pg';
 import type { Metric, Tracker } from './config.ts';
 import { judge, type Status } from './status.ts';
+import { TrainingStore } from './training.ts';
 import { Workouts } from './workouts.ts';
 
 // Keep dates as YYYY-MM-DD. The driver would otherwise turn them into midnight somewhere.
@@ -73,10 +74,12 @@ export async function migrate(pool: pg.Pool): Promise<void> {
 export class Store {
   readonly #pool: pg.Pool;
   readonly workouts: Workouts;
+  readonly training: TrainingStore;
 
   constructor(pool: pg.Pool) {
     this.#pool = pool;
     this.workouts = new Workouts(pool);
+    this.training = new TrainingStore(pool);
   }
 
   /** Records an entry once. Sending the same id again returns what was stored the first time. */

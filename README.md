@@ -155,9 +155,13 @@ recorded it, the next sync corrects its entries too.
 ## Speeds and splits
 
 On a treadmill, a watch counts your steps and guesses how long they are, so its distance can be well
-off. Open **Workout** on the phone, tap **Add speeds** under a run or walk, and enter the minutes and
-speed of each block, with how hard it felt from 1 to 10 if you like. **Same as last time** starts from
-the last one. The distance then comes from the speeds, and each block shows its average heart rate.
+off. Open **Workout** on the phone, tap **Add speeds** under a run or walk, and enter the minutes
+and speed of each block, with how hard it felt from 1 to 10 if you like. **Same as last time**
+starts from the last one. The distance then comes from the speeds, and each block shows its average
+heart rate.
+
+For an erg session, tap **Add splits** and enter the minutes and split of each piece; `220` means
+2:20.
 
 Pick splits by distance or by time for each workout. They run from the first **Work** block to the
 last, with the rests between but without the warm-up and cool-down. They are worked out from the
@@ -166,6 +170,24 @@ the watch was started first, begin with a rest at speed 0.
 
 The raw records and the watch's distance are kept, and **Use the watch's distance instead** goes back
 to it. For reports, `live_workout_steps` has every block with its start and end.
+
+## Plans before a workout
+
+The phone shows today's workout above the trackers. Tap it for the plan: each block with its speed or
+split, how hard it should feel, how to breathe, and what to expect. **Change my week** says which day is
+for what, how long you usually have, and your best 2k split on the erg.
+
+Plans are worked out on the hub from what you logged, by rules in `hub/src/briefing.ts`. Nothing is sent
+anywhere. The easy speed is the fastest one you rated 4 or lower. After a workout that got to 6 or more,
+or one you didn't rate, the next is easy; otherwise it has a harder part. A run never goes more than 10%
+past the longest of the last 30 days. Erg sessions come in pieces.
+
+Every tip that claims research says how well it is supported, and tapping that shows the study and who
+was in it. The sources are in `hub/src/evidence.ts`: read a study before adding it. This is not medical
+advice.
+
+**Use this plan** keeps it. After the workout, **Workout** shows it next to what you logged, and **As
+planned** fills in its blocks. Plans are kept as they were shown, in `live_workout_plans`.
 
 ## Look back
 

@@ -39,6 +39,13 @@ service HubService {
   // Says what was done in a workout, block by block, such as the speeds on a treadmill. Their
   // distance takes the place of the watch's. Safe to retry: the newest log counts.
   rpc LogWorkoutSteps(LogWorkoutStepsRequest) returns (LogWorkoutStepsResponse);
+  // What to do in today's workout, how it should feel, and the research behind it. Worked out from
+  // what was logged before, unless a plan was already saved for today.
+  rpc GetBriefing(GetBriefingRequest) returns (GetBriefingResponse);
+  // Keeps today's plan, to compare with what gets done. The newest one counts.
+  rpc SavePlan(SavePlanRequest) returns (SavePlanResponse);
+  // Which day is for what. The newest one counts.
+  rpc SaveTraining(SaveTrainingRequest) returns (SaveTrainingResponse);
   // The newest version of an app on the hub. The file itself is a plain GET with the same token.
   rpc GetAppRelease(GetAppReleaseRequest) returns (GetAppReleaseResponse);
 }
@@ -233,7 +240,104 @@ message Workout {
   // What was logged for the last workout of the same kind before this one, to start from.
   repeated WorkoutStep last_steps = 10;
   SplitEvery last_split_every = 11;
+  // The plan saved for that day and sport. Empty without one.
+  repeated PlannedStep planned_steps = 12;
 }
+
+enum Sport {
+  SPORT_UNSPECIFIED = 0;
+  SPORT_RUN = 1;
+  SPORT_ERG = 2;
+  SPORT_RIDE = 3;
+  SPORT_SOCCER = 4;
+}
+
+message PlannedStep {
+  StepKind kind = 1;
+  int32 seconds = 2;
+  // How far that should be. 0 when it goes by feel alone.
+  double meters = 3;
+  // How hard it should feel, from 1 to 10. Both 0 when it doesn't matter.
+  int32 effort_from = 4;
+  int32 effort_to = 5;
+  // Strokes a minute on the erg. 0 for none.
+  int32 stroke_rate = 6;
+  string cue = 7;
+}
+
+enum Evidence {
+  EVIDENCE_UNSPECIFIED = 0;
+  EVIDENCE_STRONG = 1;
+  EVIDENCE_SOME = 2;
+  // Worth trying, but hardly tested.
+  EVIDENCE_THIN = 3;
+}
+
+message Source {
+  string title = 1;
+  string url = 2;
+  // What it found, and in whom.
+  string finding = 3;
+}
+
+message Tip {
+  // Such as "Breathing".
+  string topic = 1;
+  string text = 2;
+  // Unspecified when the tip comes from your own log.
+  Evidence evidence = 3;
+  repeated Source sources = 4;
+}
+
+message Briefing {
+  Sport sport = 1;
+  string title = 2;
+  repeated PlannedStep steps = 3;
+  repeated Tip tips = 4;
+  // The farthest that is still close to the longest run of the last 30 days. 0 without one.
+  double most_meters = 5;
+  // How far this usually goes, for a sport planned by distance. 0 when unknown.
+  double usual_meters = 6;
+  // Whether this is the saved plan for today.
+  bool saved = 7;
+  // The length it was asked for. The steps can add up to less.
+  int32 minutes = 8;
+}
+
+message Training {
+  // Monday to Sunday. Unspecified on a day with nothing planned.
+  repeated Sport week = 1;
+  // The usual length of a run or erg session.
+  int32 minutes = 2;
+  // Seconds per 500 m for an all-out 2,000 m on the erg. 0 when unknown.
+  double erg_split = 3;
+}
+
+message GetBriefingRequest {
+  // Left out: whatever the week says for today.
+  Sport sport = 1;
+  // 0 for the saved plan's length, or the usual one.
+  int32 minutes = 2;
+}
+
+message GetBriefingResponse {
+  // Missing when nothing is planned for today.
+  Briefing briefing = 1;
+  Training training = 2;
+}
+
+message SavePlanRequest {
+  Sport sport = 1;
+  int32 minutes = 2;
+}
+
+message SavePlanResponse {}
+
+message SaveTrainingRequest {
+  Training training = 1;
+}
+
+message SaveTrainingResponse {}
 
 message ListWorkoutsRequest {
   // As YYYY-MM-DD on the hub's clock.

@@ -89,5 +89,10 @@ Suggested split, on the Mac mini hub:
   dips: by name, by group (core > abdominals > obliques, with groups of our own), or by describing one.
 - A workout is a list of steps, each with an end (time or distance) and optional targets (pace, stroke
   rate, heart rate). What was planned and what was done use the same steps, so they can be compared.
+- Plans before a workout work on the phone, from rules and the log. Next: a reminder at a set time, and
+  the same plan on the watch.
+- **Bryan:** train a model on this data. Not before there is enough of it. `live_workout_plans` keeps
+  what was expected and `live_workout_steps` what happened, so a first model could guess how hard a
+  planned workout will feel. It has to beat a simple guess, such as "the same as last time", to be kept.
 - Tests to run first: [Concept2](runbooks/concept2.md) and
   [Google Health API](runbooks/google-health-api.md).
