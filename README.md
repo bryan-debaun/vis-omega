@@ -152,6 +152,22 @@ Trimming corrects the minutes and distance. The raw record stays as the watch se
 `live_workouts` view has the corrected end. If you change or delete a workout in the app that
 recorded it, the next sync corrects its entries too.
 
+## Speeds and splits
+
+On a treadmill, a watch counts your steps and guesses how long they are, so its distance can be well
+off. Open **Workout** on the phone, tap **Add speeds** under a run or walk, and enter the minutes and
+speed of each block, with how hard it felt from 1 to 10 if you like. **Same as last time** starts from
+the last one. The distance then comes from the speeds, and each block shows its average heart rate.
+
+Pick splits by distance or by time for each workout. They are worked out from the speeds, so for now
+only a workout with speeds has them. Blocks count from the start of the workout: if the watch was
+started first, begin with a rest at speed 0.
+
+The raw records and the watch's distance are kept, and **Use the watch's distance instead** goes back
+to it. For reports, `live_workout_steps` has every block with its start and end.
+
+## Look back
+
 Use **‹ Earlier** and **Later ›** to look back at past days, and **Log** or **Again** there to fill in
 what you forgot, at a time you pick. Picking a meal starts the clock at its usual time: 8 AM, 12:30,
 7 PM, or 3 PM for a snack.

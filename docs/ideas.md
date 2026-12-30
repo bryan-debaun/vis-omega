@@ -83,12 +83,11 @@ Suggested split, on the Mac mini hub:
 
 - **Bryan:** guided workouts made for Bryan's own goals and fitness, sent to the watch. Google's apps
   have no documented way to load one, so this probably means a Wear OS app.
-- **Bryan:** splits by time or by distance, chosen for each workout, as on a rower. The watch splits
-  by distance only, and its treadmill distance is off.
+- Splits by time or by distance work for treadmill speeds typed in by hand. Outdoor runs could get
+  them too, from the distance the watch records minute by minute.
 - **Bryan:** search for exercises, especially calisthenics beyond push-ups, sit-ups, pull-ups and
   dips: by name, by group (core > abdominals > obliques, with groups of our own), or by describing one.
 - A workout is a list of steps, each with an end (time or distance) and optional targets (pace, stroke
   rate, heart rate). What was planned and what was done use the same steps, so they can be compared.
-- Log treadmill speeds by hand and use them for distance. The watch counts steps and assumes a stride.
 - Tests to run first: [Concept2](runbooks/concept2.md) and
   [Google Health API](runbooks/google-health-api.md).

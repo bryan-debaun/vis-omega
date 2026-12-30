@@ -83,6 +83,6 @@ class Settings(context: Context) {
     fun hub(): Hub = Hub(address, token)
 
     companion object {
-        const val DEFAULT_ADDRESS = "http://192.168.1.104:8080"
+        const val DEFAULT_ADDRESS = "http://192.168.1.115:8080"
     }
 }
