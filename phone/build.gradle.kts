@@ -15,6 +15,10 @@ android {
         versionCode = versionNumber
         versionName = "0.1.$versionNumber"
     }
+    // Every update has to be signed with the key the installed apps have. See "Update the apps".
+    providers.gradleProperty("visOmega.keystore").orNull?.let { key ->
+        signingConfigs.getByName("debug") { storeFile = file(key) }
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

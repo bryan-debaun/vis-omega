@@ -188,15 +188,22 @@ Needs Android 14 or newer, on the same network as the hub.
 
 ## Update the apps
 
-After merging, on the machine that runs the hub:
+After merging, update the hub on the machine that runs it:
 
 ```sh
 git pull && docker compose up -d --build --wait
-scripts/publish-apps.sh          # or: scripts/publish-apps.sh phone
 ```
 
-This builds the apps from `main` and puts them in `apps/`, where the hub offers them to devices
-that have the token.
+Then publish the apps from a Mac, or from Windows in Git Bash:
+
+```sh
+scripts/publish-apps.sh                     # or: scripts/publish-apps.sh phone
+HUB_SSH=pi scripts/publish-apps.sh          # if the hub is on another machine, here `ssh pi`
+```
+
+This builds the apps from `main` and puts them in the hub's `apps/` folder, where it offers them to
+devices that have the token. A Raspberry Pi can run the hub but can't build the apps, because Google
+doesn't make its Android build tools for ARM Linux.
 
 - **Phone:** the app shows an **Update** button. It doesn't install in the background, because Google
   Play Protect asks about every build it hasn't seen, on top of whatever you are doing. To skip the
@@ -209,8 +216,14 @@ on once. If an update is refused or fails, the installed version keeps working. 
 that version again by itself: open the app there to do so.
 
 The version is the number of commits on `main`, so it goes up with every merge. Builds are signed
-with `~/.android/debug.keystore`. A build signed with another key can't update the apps, so always
-publish from the same machine, and keep that file with your backups.
+with `~/.android/debug.keystore`, which Android Studio makes on each computer. A build signed with
+another key can't update the apps, so the script refuses to publish one. Keep the file with your
+backups. To publish from another computer, copy it there under another name, then add its full path
+to `~/.gradle/gradle.properties`:
+
+```properties
+visOmega.keystore=C:/Users/YOU/.android/vis-omega.keystore
+```
 
 ## Put the screensaver on a TV
 
