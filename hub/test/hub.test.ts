@@ -50,6 +50,7 @@ let meals: MealReader | undefined;
 let daily: Daily | undefined;
 let targets: Targets | undefined;
 let bodySizeOnTv = false;
+let archived = 0;
 
 const withToken =
   (token: string): Interceptor =>
@@ -99,6 +100,9 @@ beforeEach(async () => {
     config: source,
     store: new Store(pool),
     heckler: new Heckler(() => source.current.quips),
+    onArchived: () => {
+      archived++;
+    },
     timeZone: 'America/Chicago',
     now: () => now,
     // A made-up person, so the comparisons have someone to compare.
@@ -658,8 +662,12 @@ describe('the health archive', () => {
   });
 
   it('hides a deleted record but keeps it', async () => {
+    archived = 0;
     await hub.archiveHealth({ type: 'HeartRate', records: [beat('a', 60)] });
+    await hub.archiveHealth({ type: 'HeartRate', records: [beat('a', 60)] }); // Nothing new.
+    expect(archived).toBe(1);
     await hub.archiveHealth({ type: 'HeartRate', deletedIds: ['a'] });
+    expect(archived).toBe(2);
     await hub.archiveHealth({ type: 'HeartRate', deletedIds: ['a'] });
     expect(await live()).toEqual([]);
     expect((await pool.query('select 1 from health_records')).rowCount).toBe(1);

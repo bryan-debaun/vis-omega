@@ -58,7 +58,10 @@ export async function migrate(pool: pg.Pool): Promise<void> {
     await client.query('create table if not exists migrations (name text primary key)');
     const done = await client.query<{ name: string }>('select name from migrations');
     const applied = new Set(done.rows.map((r) => r.name));
-    for (const file of files.filter((f) => !applied.has(f))) {
+    const waiting = files.filter((f) => !applied.has(f));
+    // The reports are built on these tables and would be in the way. buildReports makes them again.
+    if (waiting.length > 0) await client.query('drop schema if exists reports cascade');
+    for (const file of waiting) {
       await client.query(await readFile(new URL(file, dir), 'utf8'));
       await client.query('insert into migrations values ($1)', [file]);
     }

@@ -6,6 +6,7 @@ import { watchFeed } from './feed.ts';
 import { anthropicMeals } from './meal.ts';
 import { readBodySizeOnTv, readProfile } from './profile.ts';
 import { Heckler } from './quips.ts';
+import { buildReports, Refresher, readLogins, refreshReports, setLogins } from './reports.ts';
 import { startServer } from './server.ts';
 import { localDate } from './status.ts';
 import { migrate, Store } from './store.ts';
@@ -25,6 +26,11 @@ const pool = new pg.Pool();
 pool.on('error', (error) => console.error('database connection lost:', error.message));
 await migrate(pool);
 const store = new Store(pool);
+await buildReports(pool, timeZone);
+const logins = readLogins(process.env);
+await setLogins(pool, logins, timeZone);
+const reports = new Refresher({ refresh: () => refreshReports(pool) });
+void reports.start();
 
 // A study app can fill a tracker; see .env.example.
 const feedUrl = process.env.HUB_FEED_URL?.trim();
@@ -54,6 +60,7 @@ const server = await startServer({
   ...(profile ? { profile } : {}),
   bodySizeOnTv: readBodySizeOnTv(process.env),
   ...(apiKey ? { meals: anthropicMeals(apiKey) } : {}),
+  onArchived: () => reports.changed(),
   appsDir: fileURLToPath(new URL('../../apps/', import.meta.url)),
   token,
   host: process.env.HUB_HOST || '127.0.0.1',
@@ -66,6 +73,7 @@ console.log(
 );
 if (daily.size > 0) console.log(`counted every day: ${[...daily.keys()].join(', ')}`);
 if (targets.size > 0) console.log(`daily targets: ${[...targets.keys()].join(', ')}`);
+console.log(logins.reports ? 'reports login on' : 'no REPORTS_PASSWORD in .env: reports login off');
 console.log(apiKey ? 'meal photos on' : 'no ANTHROPIC_API_KEY in .env: meal photos off');
 
 let stopping = false;
@@ -76,6 +84,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     stopFeed?.();
     config.close();
     await server.close();
+    await reports.close();
     await pool.end();
   });
 }

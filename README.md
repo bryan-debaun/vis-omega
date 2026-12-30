@@ -195,6 +195,18 @@ Use **‹ Earlier** and **Later ›** to look back at past days, and **Log** or 
 what you forgot, at a time you pick. Picking a meal starts the clock at its usual time: 8 AM, 12:30,
 7 PM, or 3 PM for a snack.
 
+## Charts
+
+The hub turns the archive into plain tables, one row for each day, night and workout, in the database
+schema `reports`. [Metabase](https://www.metabase.com) shows them as dashboards, and Power BI Desktop can
+read them too, both with a login that can read nothing else. To set them up, follow
+[the runbook](docs/runbooks/reports.md).
+
+The tables are in `hub/reports/views.sql` and the dashboards in `hub/src/dashboards.ts`. The hub rebuilds
+the schema when the first one changes. Every answer comes with the number of points behind it, and with
+too few it says so. The questions are a short list, written down before looking: add one because you want
+to know, not because it came out well.
+
 ## Work on it
 
 The hub needs Node 24, pnpm and Docker. From `hub/`:

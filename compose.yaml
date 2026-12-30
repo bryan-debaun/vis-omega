@@ -14,6 +14,9 @@ services:
       test: ["CMD", "pg_isready", "-U", "hub", "-d", "hub"]
       interval: 5s
       retries: 20
+    ports:
+      # For Power BI, through an SSH tunnel. Only this machine itself can reach it.
+      - "127.0.0.1:${DB_PORT:-5434}:5432"
 
   hub:
     build:
@@ -45,6 +48,9 @@ services:
       HUB_FEED_URL: ${HUB_FEED_URL:-}
       HUB_FEED_TOKEN: ${HUB_FEED_TOKEN:-}
       HUB_FEED_TRACKER: ${HUB_FEED_TRACKER:-}
+      # For looking at the data in Metabase and Power BI. Optional; see .env.example.
+      REPORTS_PASSWORD: ${REPORTS_PASSWORD:-}
+      METABASE_PASSWORD: ${METABASE_PASSWORD:-}
       # For reading photos of food. Optional; see .env.example.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
@@ -55,6 +61,40 @@ services:
     ports:
       - "${HUB_BIND:-127.0.0.1}:8080:8080" # Connect and gRPC-Web, HTTP/1.1
       - "${HUB_BIND:-127.0.0.1}:8081:8081" # gRPC, HTTP/2
+
+  # Charts and dashboards. Optional: it runs once COMPOSE_PROFILES=metabase is in .env.
+  metabase:
+    image: metabase/metabase:v0.64.15
+    profiles: [metabase]
+    restart: unless-stopped
+    depends_on:
+      hub: # It makes Metabase's login and database.
+        condition: service_healthy
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_HOST: db
+      MB_DB_PORT: 5432
+      MB_DB_DBNAME: metabase
+      MB_DB_USER: metabase
+      MB_DB_PASS: ${METABASE_PASSWORD:-}
+      MB_REPORT_TIMEZONE: ${HUB_TZ:-America/Chicago}
+      JAVA_TIMEZONE: ${HUB_TZ:-America/Chicago}
+      # Nothing about you or your data leaves this machine.
+      MB_ANON_TRACKING_ENABLED: "false"
+      MB_CHECK_FOR_UPDATES: "false"
+      MB_LOAD_SAMPLE_CONTENT: "false"
+      # The limit that counts. Raspberry Pi OS ignores mem_limit unless it is switched on.
+      JAVA_OPTS: -Xmx${METABASE_MEMORY:-1g}
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      # The first start sets up its database, which takes a Raspberry Pi a few minutes.
+      retries: 60
+    ports:
+      # Only this machine. Tailscale passes it on to your other devices; see docs/runbooks/reports.md.
+      - "127.0.0.1:3000:3000"
 
 volumes:
   db:
