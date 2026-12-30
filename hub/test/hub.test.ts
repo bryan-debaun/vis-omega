@@ -21,6 +21,7 @@ import { MealError, type MealReader } from '../src/meal.ts';
 import { Heckler } from '../src/quips.ts';
 import { startServer } from '../src/server.ts';
 import { migrate, Store } from '../src/store.ts';
+import { entryId } from '../src/workouts.ts';
 
 const TOKEN = 'a-token-only-for-tests';
 const config = loadConfig();
@@ -706,5 +707,152 @@ describe('the health archive', () => {
   it('leaves trackers alone', async () => {
     await hub.archiveHealth({ type: 'Weight', records: [beat('a', 60)] });
     expect((await today()).entries).toEqual([]);
+  });
+});
+
+describe('workouts left running', () => {
+  const start = new Date('2026-12-20T15:00:00Z');
+  const at = (minute: number) => new Date(start.getTime() + minute * 60_000);
+  const source = 'com.example.watch';
+  const record = (id: string, from: number, to: number, data: object, modified = to) => ({
+    id,
+    source,
+    startedAt: timestampFromDate(at(from)),
+    endedAt: timestampFromDate(at(to)),
+    modifiedAt: timestampFromDate(at(modified)),
+    data: JSON.stringify(data),
+  });
+  const each = (count: number, make: (minute: number) => ReturnType<typeof record>) =>
+    Array.from({ length: count }, (_, minute) => make(minute));
+  const session = (to: number, modified = to) =>
+    record('w', 0, to, { title: 'Timed run', exerciseType: 56 }, modified);
+  const send = (type: string, records: ReturnType<typeof record>[], deletedIds: string[] = []) =>
+    hub.archiveHealth({ type, records, deletedIds });
+
+  /** A workout as the phone sends it: the entries first, then the raw records. */
+  async function workout({ length = 118, beats = 46, steps = 40, perMinute = 146 } = {}) {
+    for (const [metricId, value] of [
+      ['minutes', length],
+      ['distance', 4.25],
+    ] as const) {
+      await hub.logEntry({
+        entry: {
+          id: entryId('w', metricId),
+          trackerId: 'workout',
+          metricId,
+          value,
+          occurredAt: timestampFromDate(start),
+          source: 'fitbit',
+          activity: 'running',
+        },
+      });
+    }
+    await send('ExerciseSession', [session(length)]);
+    await send(
+      'Steps',
+      each(steps, (m) => record(`s${m}`, m, m + 1, { count: perMinute })),
+    );
+    await send(
+      'Distance',
+      each(steps, (m) => record(`d${m}`, m, m + 1, { distance: { meters: 100 } })),
+    );
+    await send(
+      'HeartRate',
+      each(beats, (m) => record(`h${m}`, m, m + 1, { samples: [] })),
+    );
+  }
+  const values = async () => {
+    const { entries } = await today();
+    return Object.fromEntries(
+      entries.filter((e) => e.trackerId === 'workout').map((e) => [e.metricId, e.value]),
+    );
+  };
+  const checks = async () => (await today()).checks;
+  const answer = (end: number, recorded = 118) =>
+    hub.setWorkoutEnd({
+      id: 'w',
+      recordedEnd: timestampFromDate(at(recorded)),
+      endedAt: timestampFromDate(at(end)),
+    });
+
+  it('gives entries the same id as the phone does', () => {
+    // EntriesTest.kt checks the same one.
+    expect(entryId('a-workout', 'minutes')).toBe('86486421-422d-3dfc-976f-e1f469c42b50');
+  });
+
+  it('asks about one whose heart rate stopped early, and trims it', async () => {
+    await workout();
+    const [check, ...others] = await checks();
+    expect(others).toEqual([]);
+    expect(check).toMatchObject({ id: 'w', title: 'Timed run', fromSteps: true });
+    expect(check?.suggestedEnd).toEqual(timestampFromDate(at(40)));
+    expect(await values()).toEqual({ minutes: 118, distance: 4.25 }); // nothing changes unasked
+
+    await answer(39.5);
+    await answer(39.5); // a retry
+    expect(await values()).toEqual({ minutes: 39, distance: 3.95 });
+    expect(await checks()).toEqual([]);
+    const [entry] = (await today()).entries;
+    expect(entry).toMatchObject({ source: 'fitbit', activity: 'running' });
+    const raw = await pool.query(`select ended_at from live_health_records where id = 'w'`);
+    expect(raw.rows).toEqual([{ ended_at: at(118) }]);
+  });
+
+  it('keeps one as it is when told to, and stops asking', async () => {
+    await workout();
+    await answer(118);
+    expect(await checks()).toEqual([]);
+    expect(await values()).toEqual({ minutes: 118, distance: 4.25 });
+  });
+
+  it('goes by the heart rate when there are few steps, as on a rower', async () => {
+    await workout({ perMinute: 20 });
+    expect(await checks()).toMatchObject([
+      { fromSteps: false, suggestedEnd: timestampFromDate(at(46)) },
+    ]);
+  });
+
+  it('says nothing about a normal one, one without heart rate, or one that just ended', async () => {
+    await workout({ length: 47 });
+    expect(await checks()).toEqual([]);
+    await send('ExerciseSession', [record('quiet', 200, 230, { exerciseType: 56 })]);
+    expect(await checks()).toEqual([]);
+    await send('ExerciseSession', [session(118, 119)]);
+    now = at(120);
+    expect(await checks()).toEqual([]);
+    now = at(134);
+    expect(await checks()).toHaveLength(1);
+  });
+
+  it('follows a workout changed on the phone, and asks again about the new end', async () => {
+    await workout();
+    await answer(39.5);
+    // Changed again without a new end: the answer still holds.
+    await send('ExerciseSession', [session(118, 130)], ['w']);
+    expect(await values()).toEqual({ minutes: 39, distance: 3.95 });
+
+    await send('ExerciseSession', [session(30, 140)], ['w']);
+    expect(await values()).toEqual({ minutes: 30, distance: 3 });
+    expect(await codeOf(answer(20))).toBe('FailedPrecondition');
+
+    await send('ExerciseSession', [session(100, 150)]);
+    expect(await checks()).toHaveLength(1);
+  });
+
+  it('takes a deleted workout off, and puts it back if it returns', async () => {
+    await workout({ length: 47 });
+    await send('ExerciseSession', [], ['w']);
+    await send('ExerciseSession', [], ['w']);
+    expect(await values()).toEqual({});
+    await send('ExerciseSession', [session(47, 60)]);
+    expect(await values()).toEqual({ minutes: 47, distance: 4 });
+  });
+
+  it('refuses an end that makes no sense', async () => {
+    await workout();
+    expect(await codeOf(answer(119))).toBe('InvalidArgument');
+    expect(await codeOf(answer(-1))).toBe('FailedPrecondition');
+    expect(await codeOf(hub.setWorkoutEnd({ id: 'w' }))).toBe('InvalidArgument');
+    expect(await values()).toEqual({ minutes: 118, distance: 4.25 });
   });
 });

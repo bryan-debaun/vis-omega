@@ -19,6 +19,12 @@ class EntriesTest {
     }
 
     @Test
+    fun `the hub can work out a workout's id to correct it`() {
+        // hub.test.ts checks the same one.
+        assertEquals("86486421-422d-3dfc-976f-e1f469c42b50", Entries.id("workout", "a-workout", "minutes"))
+    }
+
+    @Test
     fun `ids are UUIDs, which the hub requires`() {
         val uuid = Regex("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
         assertTrue(uuid.matches(Entries.id("steps", "2026-12-20", 8000)))

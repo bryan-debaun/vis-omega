@@ -8,6 +8,7 @@ import com.connectrpc.impl.ProtocolClient
 import com.connectrpc.okhttp.ConnectOkHttpClient
 import com.connectrpc.protocols.NetworkProtocol
 import com.google.protobuf.ByteString
+import com.google.protobuf.Timestamp
 import com.google.protobuf.timestamp
 import dev.bryandebaun.visomega.v1.AppRelease
 import dev.bryandebaun.visomega.v1.Entry
@@ -17,6 +18,7 @@ import dev.bryandebaun.visomega.v1.HubServiceClient
 import dev.bryandebaun.visomega.v1.ReadMealResponse
 import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
+import dev.bryandebaun.visomega.v1.WorkoutCheck
 import dev.bryandebaun.visomega.v1.archiveHealthRequest
 import dev.bryandebaun.visomega.v1.entry
 import dev.bryandebaun.visomega.v1.getAppReleaseRequest
@@ -30,6 +32,7 @@ import dev.bryandebaun.visomega.v1.logEntryRequest
 import dev.bryandebaun.visomega.v1.readMealRequest
 import dev.bryandebaun.visomega.v1.removeFoodRequest
 import dev.bryandebaun.visomega.v1.saveFoodRequest
+import dev.bryandebaun.visomega.v1.setWorkoutEndRequest
 import dev.bryandebaun.visomega.v1.undoEntryRequest
 import dev.bryandebaun.visomega.v1.watchTodayRequest
 import java.io.IOException
@@ -183,6 +186,18 @@ class Hub(address: String, token: String) {
 
     suspend fun removeFood(id: String) {
         client.removeFood(removeFoodRequest { this.id = id }, headers).getOrThrow()
+    }
+
+    /** Says when a workout really ended. The same as its recorded end keeps it as it is. */
+    suspend fun setWorkoutEnd(check: WorkoutCheck, end: Timestamp) {
+        client.setWorkoutEnd(
+            setWorkoutEndRequest {
+                id = check.id
+                recordedEnd = check.recordedEnd
+                endedAt = end
+            },
+            headers,
+        ).getOrThrow()
     }
 
     /** Keeps raw health records on the hub. Returns how many it did not have yet. */
