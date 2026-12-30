@@ -46,6 +46,8 @@ export type Deps = {
   targets?: Targets;
   /** Reads photos of food. Without an API key there is none, and ReadMeal says so. */
   meals?: MealReader;
+  /** Hears about every change to the archive, for the reports. */
+  onArchived?: () => void;
   /** The folder scripts/publish-apps.sh fills with new versions of the apps. */
   appsDir: string;
 };
@@ -407,6 +409,7 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
         const corrected = await store.workouts.correct(ids, timeZone);
         if (corrected || added > 0) changes.announce();
       }
+      if (added > 0 || deletedIds.length > 0) deps.onArchived?.();
       return { added };
     },
 
