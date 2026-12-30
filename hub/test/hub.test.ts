@@ -665,6 +665,29 @@ describe('the health archive', () => {
     await expect(pool.query('delete from health_records')).rejects.toThrow('append-only');
   });
 
+  it('shows a record that was deleted and put back', async () => {
+    const type = 'HeartRate';
+    const deletions = async () =>
+      (await pool.query('select 1 from health_deletions where not mistaken')).rowCount;
+    await hub.archiveHealth({ type, records: [beat('a', 60)] });
+    // Health Connect lists an updated record as both, without saying which came first.
+    await hub.archiveHealth({ type, records: [beat('a', 61, later)], deletedIds: ['a'] });
+    expect(await live()).toEqual([['a', 61]]);
+    expect(await deletions()).toBe(0);
+
+    await hub.archiveHealth({ type, deletedIds: ['a'] });
+    await hub.archiveHealth({ type, deletedIds: ['a'] });
+    expect(await live()).toEqual([]);
+    expect(await deletions()).toBe(1);
+
+    const latest = timestampFromDate(new Date('2026-12-20T14:00:00Z'));
+    await hub.archiveHealth({ type, records: [beat('a', 62, latest)] });
+    expect(await live()).toEqual([['a', 62]]);
+    await hub.archiveHealth({ type, deletedIds: ['a'] });
+    expect(await live()).toEqual([]);
+    expect(await deletions()).toBe(2);
+  });
+
   it('refuses a batch with a mistake in it, whole', async () => {
     const send = (record: object) =>
       codeOf(

@@ -287,7 +287,10 @@ export class Store {
     );
   }
 
-  /** Keeps raw health records, and notes which were deleted. Returns how many records were new. */
+  /**
+   * Keeps raw health records, and notes which were deleted. Returns how many records were new.
+   * Health Connect lists a record that was deleted and put back as both, so one that is here wins.
+   */
   async archive(type: string, records: HealthRecord[], deletedIds: string[]): Promise<number> {
     const added = await this.#pool.query(
       `insert into health_records (type, id, source, started_at, ended_at, modified_at, data)
@@ -305,9 +308,14 @@ export class Store {
       ],
     );
     await this.#pool.query(
-      `insert into health_deletions (type, id) select $1, * from unnest($2::text[])
-       on conflict do nothing`,
-      [type, deletedIds],
+      `insert into health_deletions (type, id)
+       select distinct $1, gone.id from unnest($2::text[]) as gone (id)
+       where gone.id <> all ($3::text[]) and not exists (
+         select 1 from health_deletions d
+         where d.type = $1 and d.id = gone.id and not d.mistaken and not exists (
+           select 1 from health_records r
+           where r.type = d.type and r.id = d.id and r.received_at > d.received_at))`,
+      [type, deletedIds, records.map((r) => r.id)],
     );
     return added.rowCount ?? 0;
   }
