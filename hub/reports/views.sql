@@ -153,13 +153,41 @@ create unique index on reports.stored_nights (day);
 -- Power BI doesn't list materialized views.
 create view reports.nights as select * from reports.stored_nights;
 
+-- One setting of HUB_DAILY as rows, for each day it was in force. "rows" and "strict" tell Postgres to expect
+-- a few hundred of them. It would guess millions, and take a third of a second to get ready for those.
+create function reports.each_day(amounts jsonb, first date, last date)
+returns table (day date, tracker text, metric text, amount float8)
+language sql immutable strict rows 300 as $$
+  select g::date, t.key, m.key, m.value::float8
+  from generate_series(first::timestamp, last, interval '1 day') g
+  cross join lateral jsonb_each(amounts) t
+  cross join lateral jsonb_each_text(t.value) m
+$$;
+
+-- What HUB_DAILY says is done every day, one row per day and number, from the day it was set.
+create view reports.usual_values as
+  with settings as (
+    select since, amounts, lead(since) over (order by since) as until
+    from (select distinct on (since) since, amounts from public.daily_amounts order by since, id desc) s
+  )
+  select d.* from settings s
+  cross join lateral reports.each_day(s.amounts, s.since,
+    coalesce(s.until - 1, (now() at time zone '{{TIME_ZONE}}')::date)) d;
+
 -- Everything logged or synced, one row per day and number. A sum such as push-ups is in "total", and
--- something that is measured, such as weight, is in "latest". Amounts from HUB_DAILY aren't here.
+-- something that is measured, such as weight, is in "latest". With 0 entries it is the usual amount for
+-- every day, which counts until something is logged for that tracker.
 create view reports.daily_values as
-  select local_date as day, tracker_id as tracker, metric_id as metric,
-    sum(value) as total, (array_agg(value order by occurred_at desc, recorded_at desc))[1] as latest,
-    count(*)::int as entries
-  from public.live_entries group by 1, 2, 3;
+  with logged as (
+    select local_date as day, tracker_id as tracker, metric_id as metric,
+      sum(value) as total, (array_agg(value order by occurred_at desc, recorded_at desc))[1] as latest,
+      count(*)::int as entries
+    from public.live_entries group by 1, 2, 3
+  )
+  select * from logged
+  union all
+  select day, tracker, metric, amount, amount, 0 from reports.usual_values u
+  where not exists (select 1 from logged l where l.day = u.day and l.tracker = u.tracker);
 
 -- One row per workout, with what the night before was like. effort is what you gave its blocks of
 -- work, weighted by their length.
@@ -281,7 +309,10 @@ create view reports.days as
       max(latest) filter (where tracker = 'steps') as steps,
       max(latest) filter (where tracker = 'weight') as lb,
       max(total) filter (where tracker = 'food' and metric = 'calories') as calories,
-      max(total) filter (where tracker = 'food' and metric = 'protein') as protein
+      max(total) filter (where tracker = 'food' and metric = 'protein') as protein,
+      max(total) filter (where tracker = 'caffeine') as caffeine,
+      case when sum(entries) filter (where tracker = 'food') > 0 then 'logged'
+        when count(*) filter (where tracker = 'food') > 0 then 'usual' end as food_from
     from reports.daily_values group by 1
   ), trained as (
     select day, count(*) as workouts, sum(minutes) as minutes,
@@ -304,6 +335,7 @@ create view reports.days as
     t.activities, t.main as main_activity,
     n.slept_hours, n.sleeping_bpm, n.sleeping_bpm_vs_usual, n.hrv_ms, n.hrv_vs_usual,
     r.bpm::float8 as resting_bpm, coalesce(v.lb, w.lb) as weight_lb, v.calories, v.protein as protein_g,
+    v.food_from, v.caffeine as caffeine_mg,
     round(coalesce(h.hours, 0), 1)::float8 as hours_worn
   from span
   cross join lateral generate_series(span.first::timestamp, span.last, interval '1 day') g

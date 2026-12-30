@@ -26,6 +26,7 @@ const pool = new pg.Pool();
 pool.on('error', (error) => console.error('database connection lost:', error.message));
 await migrate(pool);
 const store = new Store(pool);
+await store.saveDaily(daily, localDate(new Date(), timeZone));
 await buildReports(pool, timeZone);
 const logins = readLogins(process.env);
 await setLogins(pool, logins, timeZone);

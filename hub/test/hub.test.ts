@@ -24,7 +24,11 @@ import { migrate, Store } from '../src/store.ts';
 import { entryId } from '../src/workouts.ts';
 
 const TOKEN = 'a-token-only-for-tests';
-const config = loadConfig();
+// With everything on the screens, whatever the real settings hide.
+const config: Config = (({ trackers, quips }) => ({
+  trackers: trackers.map((t) => ({ ...t, hidden: false })),
+  quips,
+}))(loadConfig());
 // Stands in for the file watcher, so a test can change the config while the hub runs.
 let live: Config = config;
 const listeners = new Set<() => void>();
@@ -356,6 +360,21 @@ it('scores the days that add up to a target', async () => {
     ['calories', 0],
     ['protein', 100],
   ]);
+});
+
+it('keeps a hidden tracker off the screens, and counts it', async () => {
+  changeConfig({
+    ...config,
+    trackers: config.trackers.map((t) => ({ ...t, hidden: t.id === 'food' })),
+  });
+  daily = new Map([['food', { calories: 2000, protein: 120 }]]);
+  targets = new Map([['food', { protein: 100 }]]);
+  expect((await hub.listTrackers({})).trackers.map((t) => t.id)).not.toContain('food');
+  expect(await statusOf('food')).toBeUndefined();
+  await log('food', 'protein', 60, daysAgo(1)); // a real entry wins, so this day falls short
+  const { groups } = await hub.getCard({});
+  // No weigh-in, food every day, the target on 13 of 14: (0 + 1 + 13/14) / 3
+  expect(groups.find((g) => g.group === 'Body and fuel')?.rating).toBe(64);
 });
 
 it('scores the last two weeks and compares with people like you', async () => {

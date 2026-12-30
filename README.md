@@ -51,8 +51,10 @@ is wrong, the hub keeps the last good version and says what in its log
 - `everyDays` is how often it should happen: 1 is daily, 7 is weekly.
 - Something you do every day without logging it goes in `HUB_DAILY` in `.env`, such as
   `HUB_DAILY=water.volume=100`. It counts as done each day and in the ratings, but no entry is
-  stored. Logging that tracker by hand replaces the amount for that day. Run
-  `docker compose up -d hub` after changing it.
+  stored. Logging that tracker by hand replaces the amount for that day. In the reports it counts from
+  the day you set it. Run `docker compose up -d hub` after changing it.
+- `hidden: true` keeps a tracker off the phone and the TV, and still counts it. Food and caffeine are
+  hidden, because they are the same every day and `HUB_DAILY` has them. Take it off to log food again.
 - `activities` lists the kinds of workout to pick from when logging. Synced workouts bring their own
   kind, which may be one the list does not have. A run logged by hand and also synced from a watch
   counts twice, so log only what the watch missed.
@@ -108,6 +110,9 @@ comparison is made. Restart the hub after changing them:
 `docker compose up -d hub`.
 
 ## Calories from a photo
+
+The Food card is hidden for now. For this and the next section, remove `hidden: true` from `food` in
+`hub/config/trackers.json`.
 
 On the phone, tap **Photo** on the Food card, then take or choose a picture of a meal or a
 nutrition label. The hub has Claude read it, and you correct the numbers before logging them.

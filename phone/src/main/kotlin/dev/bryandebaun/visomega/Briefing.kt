@@ -37,9 +37,35 @@ object Briefings {
         steps.maxOf { it.effortTo }.takeIf { it > 0 }?.let { "effort up to $it" },
     ).joinToString(" · ")
 
-    /** "10 min · 5.2 mph (11:32 /mi) · effort 3 to 4", and the stroke rate on the erg. */
+    /** A block, or the same one several times with a rest in between. */
+    data class Part(val step: PlannedStep, val times: Int = 1, val rest: PlannedStep? = null)
+
+    /** Puts pieces that are all the same together, the way rowers write them: 5 × 9 min / 1 min rest. */
+    fun parts(steps: List<PlannedStep>): List<Part> {
+        val found = mutableListOf<Part>()
+        var i = 0
+        while (i < steps.size) {
+            val step = steps[i]
+            val rest = steps.getOrNull(i + 1)?.takeIf { it.kind == StepKind.STEP_KIND_REST }
+            var times = 1
+            while (rest != null && steps.getOrNull(i + 2 * times - 1) == rest && steps.getOrNull(i + 2 * times) == step) {
+                times++
+            }
+            found += if (times > 1) Part(step, times, rest) else Part(step)
+            i += 2 * times - 1
+        }
+        return found
+    }
+
+    /** "Warm-up · 5 min", or "5 × 9 min / 1 min rest". */
+    fun heading(part: Part): String {
+        fun minutes(step: PlannedStep) = "${RunLog.trimmed(step.seconds / 60.0)} min"
+        val rest = part.rest ?: return "${RunLog.name(part.step.kind)} · ${minutes(part.step)}"
+        return "${part.times} × ${minutes(part.step)} / ${minutes(rest)} rest"
+    }
+
+    /** "5.2 mph (11:32 /mi) · effort 3 to 4", and the stroke rate on the erg. Empty for a rest. */
     fun line(step: PlannedStep, log: RunLog): String = listOfNotNull(
-        "${RunLog.trimmed(step.seconds / 60.0)} min",
         if (step.meters > 0) log.rate(step.seconds, step.meters) else null,
         when {
             step.effortTo == 0 -> null

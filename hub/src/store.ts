@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import pg from 'pg';
 import type { Metric, Tracker } from './config.ts';
+import type { Daily } from './daily.ts';
 import { judge, type Status } from './status.ts';
 import { TrainingStore } from './training.ts';
 import { Workouts } from './workouts.ts';
@@ -83,6 +84,16 @@ export class Store {
     this.#pool = pool;
     this.workouts = new Workouts(pool);
     this.training = new TrainingStore(pool);
+  }
+
+  /** Keeps what is done every day without logging it, for the reports. Safe to repeat. */
+  async saveDaily(daily: Daily, today: string): Promise<void> {
+    await this.#pool.query(
+      `insert into daily_amounts (since, amounts) select $1, $2::jsonb
+       where $2::jsonb is distinct from coalesce(
+         (select amounts from daily_amounts order by id desc limit 1), '{}')`,
+      [today, JSON.stringify(Object.fromEntries(daily))],
+    );
   }
 
   /** Records an entry once. Sending the same id again returns what was stored the first time. */

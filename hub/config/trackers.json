@@ -56,10 +56,20 @@
     "everyDays": 1,
     "optional": true,
     "rated": true,
+    "hidden": true,
     "metrics": [
       { "id": "calories", "unit": "kcal", "kind": "sum" },
       { "id": "protein", "unit": "g", "kind": "sum" }
     ]
+  },
+  {
+    "id": "caffeine",
+    "name": "Caffeine",
+    "group": "Body and fuel",
+    "everyDays": 1,
+    "optional": true,
+    "hidden": true,
+    "metrics": [{ "id": "amount", "unit": "mg", "kind": "sum" }]
   },
   {
     "id": "italian",

@@ -37,6 +37,10 @@ const distance = (steps: { meters: number }[]) => steps.reduce((sum, s) => sum +
 const speed = (s: { seconds: number; meters: number }) => s.meters / s.seconds;
 const work = (steps: Step[]) => steps.filter((s) => s.kind === 'work' && s.meters > 0);
 
+/** "9:30", as the erg's monitor shows it. */
+const clock = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 /** The numbers a treadmill or an erg can be set to: tenths of a mile an hour, and whole splits. */
 const treadmill = (metersPerSecond: number) =>
   (Math.round((metersPerSecond / MPH) * 10) / 10) * MPH;
@@ -298,9 +302,18 @@ export function tips(
       'thin',
       ['ergBreathingTest', 'ergBreathingHabit'],
     );
+    const piece = steps.find((s) => s.kind === 'work');
+    const rest = steps.find((s) => s.kind === 'rest');
+    if (piece && rest) {
+      const count = steps.filter((s) => s.kind === 'work').length;
+      add(
+        'On the monitor',
+        `After the warm-up, choose Select Workout, New Workout, then Intervals: Time. Set ${clock(piece.seconds)} of work and ${clock(rest.seconds)} of rest, and row ${count} of them.`,
+      );
+    }
     add(
       'Your back',
-      'Long erg sessions are linked to back pain in rowers, so this one is in pieces. Stand up in the rests, and stop if your back hurts or your stroke falls apart.',
+      'The rests are for your back. Long erg sessions are linked to back pain in rowers, so stand up in each one, and stop if your back hurts or your stroke falls apart.',
       'some',
       ['ergBack'],
     );

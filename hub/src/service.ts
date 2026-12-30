@@ -13,7 +13,7 @@ import { isApp, latestRelease } from './apps.ts';
 import { type History, type Plan, plan, type Sport, usualMinutes } from './briefing.ts';
 import { facts, MEASURES, ratings, WINDOW_DAYS } from './card.ts';
 import { ACTIVITY, type ConfigSource } from './config.ts';
-import { type Daily, fillDays, fillToday, type Targets } from './daily.ts';
+import { type Daily, daysReached, fillDays, fillToday, type Targets } from './daily.ts';
 import { invalid } from './invalid.ts';
 import { type Meal, MealError, type MealReader } from './meal.ts';
 import type { Profile } from './profile.ts';
@@ -151,8 +151,8 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
   const today = () => localDate(now(), timeZone);
   const trackers = () => config.current.trackers;
   const daily = () => deps.daily ?? new Map();
-  const statuses = async (date: string) =>
-    fillToday(await store.statuses(trackers(), date), daily());
+  const shown = () => trackers().filter((t) => !t.hidden);
+  const statuses = async (date: string) => fillToday(await store.statuses(shown(), date), daily());
 
   const findMetric = (trackerId: string, metricId: string) => {
     const tracker = trackers().find((t) => t.id === trackerId);
@@ -190,23 +190,21 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
   return {
     listTrackers() {
       return {
-        trackers: trackers().map(
-          ({ id, name, group, everyDays, optional, activities, metrics }) => ({
-            id,
-            name,
-            group,
-            everyDays,
-            optional: optional ?? false,
-            activities: activities ?? [],
-            metrics: metrics.map((m) => ({
-              id: m.id,
-              unit: m.unit,
-              target: deps.targets?.get(id)?.[m.id] ?? 0,
-              sets: m.sets ?? false,
-              kind: m.kind === 'sum' ? MetricKind.SUM : MetricKind.LATEST,
-            })),
-          }),
-        ),
+        trackers: shown().map(({ id, name, group, everyDays, optional, activities, metrics }) => ({
+          id,
+          name,
+          group,
+          everyDays,
+          optional: optional ?? false,
+          activities: activities ?? [],
+          metrics: metrics.map((m) => ({
+            id: m.id,
+            unit: m.unit,
+            target: deps.targets?.get(id)?.[m.id] ?? 0,
+            sets: m.sets ?? false,
+            kind: m.kind === 'sum' ? MetricKind.SUM : MetricKind.LATEST,
+          })),
+        })),
       };
     },
 
@@ -314,7 +312,12 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
       const reached = [...(deps.targets ?? [])].flatMap(([trackerId, amounts]) =>
         Object.entries(amounts).map(async ([metricId, amount]) => ({
           trackerId,
-          days: (await series({ trackerId, metricId })).filter((d) => d.value >= amount).length,
+          days: daysReached(
+            await series({ trackerId, metricId }),
+            amount,
+            daily().get(trackerId)?.[metricId],
+            WINDOW_DAYS,
+          ),
         })),
       );
       const [logged, targetDays, restingHr, hrv, steps, sleepMinutes, weightLb] = await Promise.all(

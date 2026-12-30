@@ -19,6 +19,8 @@ export type Tracker = {
   optional?: boolean;
   /** Counts toward the ratings even though it is optional, so it scores without nagging. */
   rated?: boolean;
+  /** Left off the screens, but still counted, such as food that is the same every day. */
+  hidden?: boolean;
   /** What to pick from when logging. Synced workouts may bring others. */
   activities?: string[];
   metrics: Metric[];
@@ -59,6 +61,9 @@ function problems({ trackers, quips }: Config): string[] {
     }
     if (t.rated !== undefined && typeof t.rated !== 'boolean') {
       found.push(`${t.id}: rated must be true or false`);
+    }
+    if (t.hidden !== undefined && typeof t.hidden !== 'boolean') {
+      found.push(`${t.id}: hidden must be true or false`);
     }
     if (t.activities !== undefined) {
       const { activities } = t;
