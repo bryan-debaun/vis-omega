@@ -30,7 +30,7 @@ class TvSettings(context: Context) {
         set(card) = prefs.edit().putString("card", card.toJson()).apply()
 
     companion object {
-        const val DEFAULT_ADDRESS = "http://192.168.1.104:8080"
+        const val DEFAULT_ADDRESS = "http://192.168.1.115:8080"
     }
 }
 

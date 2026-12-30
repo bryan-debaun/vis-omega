@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.toMutableStateList
@@ -173,7 +174,6 @@ fun DayScreen(
     onAgain: (LocalDate) -> Unit,
     onDone: () -> Unit,
 ) {
-    BackHandler(onBack = onDone)
     val text = TrackerText(state.miles)
     val zone = ZoneId.systemDefault()
     val today = state.today?.date?.let(LocalDate::parse) ?: LocalDate.now()
@@ -182,6 +182,24 @@ fun DayScreen(
     val logged = Day.logged(tracker.id, if (past == null) state.today?.entriesList.orEmpty() else past.entries.orEmpty())
     var open by remember { mutableStateOf<Logged?>(null) }
     var logging by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val workouts = state.workouts?.takeIf { tracker.id == RunLog.TRACKER && it.date == day }
+    if (tracker.id == RunLog.TRACKER) {
+        // A sync or a trim changes the entries, and may have changed the workouts too.
+        LaunchedEffect(day, logged) { model.loadWorkouts(day) }
+    }
+    workouts?.list?.firstOrNull { it.id == editing }?.let { workout ->
+        StepsScreen(
+            workout,
+            RunLog(state.miles),
+            saving = state.foodSaving,
+            onSave = { steps, every -> model.saveSteps(day, workout, steps, every) { editing = null } },
+            onDone = { editing = null },
+        )
+        return
+    }
+    BackHandler(onBack = onDone)
 
     Column(
         Modifier.safeDrawingPadding().padding(20.dp).verticalScroll(rememberScrollState()),
@@ -221,6 +239,14 @@ fun DayScreen(
             }
         } else {
             for (item in logged) LoggedRow(item, tracker, text, zone) { open = item }
+        }
+        workouts?.let { found ->
+            for (workout in found.list.filter(RunLog::onFoot)) {
+                WorkoutCard(workout, RunLog(state.miles), zone) { editing = workout.id }
+            }
+            found.problem?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { logging = true }) { Text("Log") }

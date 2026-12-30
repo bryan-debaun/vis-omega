@@ -14,7 +14,7 @@ import { createConnectTransport, createGrpcTransport } from '@connectrpc/connect
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { HubService, MealKind, TrackerState } from '../gen/visomega/v1/hub_pb.js';
+import { HubService, MealKind, StepKind, TrackerState } from '../gen/visomega/v1/hub_pb.js';
 import { type Config, type ConfigSource, loadConfig } from '../src/config.ts';
 import type { Daily, Targets } from '../src/daily.ts';
 import { MealError, type MealReader } from '../src/meal.ts';
@@ -854,5 +854,215 @@ describe('workouts left running', () => {
     expect(await codeOf(answer(-1))).toBe('FailedPrecondition');
     expect(await codeOf(hub.setWorkoutEnd({ id: 'w' }))).toBe('InvalidArgument');
     expect(await values()).toEqual({ minutes: 118, distance: 4.25 });
+  });
+});
+
+describe('what was done in a workout', () => {
+  const watch = 'com.example.watch';
+  const start = new Date('2026-12-19T15:00:00Z');
+  const seconds = (count: number, from = start) => new Date(from.getTime() + count * 1000);
+  const { WARM_UP, WORK, COOL_DOWN } = StepKind;
+  const step = (kind: StepKind, minutes: number, meters: number, effort = 0) => ({
+    kind,
+    seconds: minutes * 60,
+    meters,
+    effort,
+  });
+  const steps = [step(WARM_UP, 5, 500), step(WORK, 20, 4000, 7), step(COOL_DOWN, 5, 500)];
+  const by = (every: { seconds: number } | { meters: number }) => ({
+    every:
+      'seconds' in every
+        ? { case: 'seconds' as const, value: every.seconds }
+        : { case: 'meters' as const, value: every.meters },
+  });
+  const save = (workoutId: string, what = steps, splitEvery = by({ meters: 1000 })) =>
+    hub.logWorkoutSteps({ workoutId, steps: what, splitEvery });
+  const on = async (date: string) => (await hub.listWorkouts({ date })).workouts;
+
+  /** A half-hour run that the watch thought was 4 km, unless it had no distance. */
+  async function run(id = 'r', from = start, { km = 4, type = 56, raw = true } = {}) {
+    const times = (at: Date, to: Date) => ({
+      startedAt: timestampFromDate(at),
+      endedAt: timestampFromDate(to),
+      modifiedAt: timestampFromDate(to),
+    });
+    const record = { id, source: watch, ...times(from, seconds(1800, from)) };
+    for (const [metricId, value] of [
+      ['minutes', 30],
+      ...(km ? [['distance', km] as const] : []),
+    ] as const) {
+      await hub.logEntry({
+        entry: {
+          id: entryId(id, metricId),
+          trackerId: 'workout',
+          metricId,
+          value,
+          occurredAt: record.startedAt,
+          source: watch,
+          activity: 'running',
+        },
+      });
+    }
+    await hub.archiveHealth({
+      type: 'ExerciseSession',
+      records: [{ ...record, data: JSON.stringify({ title: 'Test run', exerciseType: type }) }],
+    });
+    if (km && raw) {
+      await hub.archiveHealth({
+        type: 'Distance',
+        records: [{ ...record, data: JSON.stringify({ distance: { meters: km * 1000 } }) }],
+      });
+    }
+  }
+  /** One heart rate record with these readings, as [seconds from the start, bpm]. */
+  const beats = (...readings: [number, number][]) =>
+    hub.archiveHealth({
+      type: 'HeartRate',
+      records: [
+        {
+          id: 'h',
+          source: watch,
+          startedAt: timestampFromDate(start),
+          endedAt: timestampFromDate(seconds(1800)),
+          modifiedAt: timestampFromDate(seconds(1800)),
+          data: JSON.stringify({
+            samples: readings.map(([at, beatsPerMinute]) => ({
+              time: seconds(at).toISOString(),
+              beatsPerMinute,
+            })),
+          }),
+        },
+      ],
+    });
+  const values = async (date = '2026-12-19') => {
+    const { entries } = await hub.listEntries({ date });
+    return Object.fromEntries(entries.map((e) => [e.metricId, e.value]));
+  };
+
+  it('takes the place of the watch distance, and gives it back', async () => {
+    await run();
+    expect(await values()).toEqual({ minutes: 30, distance: 4 });
+    await save('r');
+    await save('r'); // A retry changes nothing more.
+    expect(await values()).toEqual({ minutes: 30, distance: 5 });
+    const { rows } = await pool.query('select count(*)::int as n from entries');
+    expect(rows[0].n).toBe(3);
+
+    await save('r', []);
+    expect(await values()).toEqual({ minutes: 30, distance: 4 });
+    expect((await on('2026-12-19'))[0]).toMatchObject({ steps: [], splits: [] });
+  });
+
+  it('adds a distance when the watch had none, and only once', async () => {
+    await run('r', start, { km: 0 });
+    await save('r');
+    expect(await values()).toEqual({ minutes: 30, distance: 5 });
+    await run(); // The phone sends it again, this time with a distance.
+    expect(await values()).toEqual({ minutes: 30, distance: 5 });
+    await save('r', []);
+    expect(await values()).toEqual({ minutes: 30, distance: 4 });
+  });
+
+  it('goes back to what the phone sent when the raw distance was never kept', async () => {
+    await run('r', start, { raw: false });
+    await save('r');
+    await save('r', []);
+    expect(await values()).toEqual({ minutes: 30, distance: 4 });
+  });
+
+  it('has no distance to go back to when only the log had one', async () => {
+    await run('r', start, { km: 0 });
+    await save('r');
+    await save('r', []);
+    expect(await values()).toEqual({ minutes: 30 });
+  });
+
+  it('keeps the typed distance when the workout is trimmed later', async () => {
+    await run();
+    await save('r');
+    await hub.setWorkoutEnd({
+      id: 'r',
+      recordedEnd: timestampFromDate(seconds(1800)),
+      endedAt: timestampFromDate(seconds(1500)),
+    });
+    expect(await values()).toEqual({ minutes: 25, distance: 5 });
+  });
+
+  it('shows each step and split with its heart rate', async () => {
+    await run();
+    await beats([0, 100], [299, 110], [300, 150], [1499, 160], [1700, 120]);
+    await save('r');
+    const [workout, ...others] = await on('2026-12-19');
+    expect(others).toEqual([]);
+    expect(workout).toMatchObject({ id: 'r', title: 'Test run', exerciseType: 56, steps });
+    expect(workout?.splitEvery?.every).toEqual({ case: 'meters', value: 1000 });
+    expect(workout?.stepResults).toMatchObject([
+      { seconds: 300, meters: 500, heartRate: 105, heartRateReadings: 2 },
+      { seconds: 1200, meters: 4000, heartRate: 155, heartRateReadings: 2 },
+      { seconds: 300, meters: 500, heartRate: 120, heartRateReadings: 1 },
+    ]);
+    // Half a kilometer of warm-up, then half at 5 minutes a kilometer.
+    expect(workout?.splits.map((s) => Math.round(s.seconds))).toEqual([450, 300, 300, 300, 450]);
+    expect(workout?.splits[1]).toMatchObject({ heartRate: 0, heartRateReadings: 0 });
+
+    await save('r', steps, by({ seconds: 600 }));
+    const again = await on('2026-12-19');
+    expect(again[0]?.splits.map((s) => Math.round(s.meters))).toEqual([1500, 2000, 1500]);
+  });
+
+  it('offers the last workout of the same kind to start from', async () => {
+    await run('older', new Date('2026-12-15T15:00:00Z'));
+    await run('walk', new Date('2026-12-17T15:00:00Z'), { type: 79 });
+    await run();
+    await save('older', steps, by({ seconds: 300 }));
+    await save('walk', [step(WORK, 30, 2000)]);
+    const [workout] = await on('2026-12-19');
+    expect(workout).toMatchObject({ steps: [], lastSteps: steps });
+    expect(workout?.lastSplitEvery?.every).toEqual({ case: 'seconds', value: 300 });
+    expect((await on('2026-12-15'))[0]?.lastSteps).toEqual([]); // later ones don't count
+  });
+
+  it('lists a workout on the day it started here, not in London', async () => {
+    await run('late', new Date('2026-12-19T03:00:00Z'));
+    expect((await on('2026-12-18')).map((w) => w.id)).toEqual(['late']);
+    expect(await on('2026-12-19')).toEqual([]);
+  });
+
+  it('gives reports the steps with their times', async () => {
+    await run();
+    await save('r', [step(WORK, 1, 1)]);
+    await save('r');
+    const { rows } = await pool.query(
+      'select kind, effort, started_at, ended_at from live_workout_steps order by position',
+    );
+    expect(rows).toEqual([
+      { kind: 'warm_up', effort: null, started_at: start, ended_at: seconds(300) },
+      { kind: 'work', effort: 7, started_at: seconds(300), ended_at: seconds(1500) },
+      { kind: 'cool_down', effort: null, started_at: seconds(1500), ended_at: seconds(1800) },
+    ]);
+    await expect(pool.query('delete from workout_steps')).rejects.toThrow('append-only');
+    await expect(pool.query('update workout_logs set split_meters = 1')).rejects.toThrow(
+      'append-only',
+    );
+  });
+
+  it('refuses what makes no sense', async () => {
+    await run();
+    expect(await codeOf(save('nope'))).toBe('NotFound');
+    expect(await codeOf(save(''))).toBe('InvalidArgument');
+    for (const bad of [
+      step(StepKind.UNSPECIFIED, 5, 500),
+      step(WORK, 0, 500),
+      step(WORK, 5, -1),
+      step(WORK, 5, Number.NaN),
+      step(WORK, 5, 500, 11),
+      step(WORK, 1441, 500),
+    ]) {
+      expect(await codeOf(save('r', [bad]))).toBe('InvalidArgument');
+    }
+    expect(await codeOf(save('r', steps, by({ meters: 1 })))).toBe('InvalidArgument');
+    expect(await codeOf(save('r', steps, by({ seconds: 1 })))).toBe('InvalidArgument');
+    expect(await codeOf(hub.logWorkoutSteps({ workoutId: 'r', steps }))).toBe('InvalidArgument');
+    expect(await values()).toEqual({ minutes: 30, distance: 4 });
   });
 });

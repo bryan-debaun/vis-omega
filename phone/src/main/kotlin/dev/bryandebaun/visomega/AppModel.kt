@@ -12,9 +12,12 @@ import dev.bryandebaun.visomega.v1.Entry
 import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.ReadMealResponse
+import dev.bryandebaun.visomega.v1.SplitEvery
 import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
+import dev.bryandebaun.visomega.v1.Workout
 import dev.bryandebaun.visomega.v1.WorkoutCheck
+import dev.bryandebaun.visomega.v1.WorkoutStep
 import dev.bryandebaun.visomega.v1.food
 import java.time.Instant
 import java.time.LocalDate
@@ -54,7 +57,12 @@ data class UiState(
     val updateProblem: String? = null,
     /** A day before today, open to look back at. Null while today is open. */
     val pastDay: PastDay? = null,
+    /** The synced workouts of the day that is open. Null until they are loaded. */
+    val workouts: DayWorkouts? = null,
 )
+
+/** One day's synced workouts, or why they can't be shown. */
+data class DayWorkouts(val date: LocalDate, val list: List<Workout> = emptyList(), val problem: String? = null)
 
 /** A past day's entries, newest first. Null until they are loaded. */
 data class PastDay(val date: LocalDate, val entries: List<Entry>? = null, val problem: String? = null)
@@ -258,6 +266,33 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun endWorkout(check: WorkoutCheck, end: Timestamp) = foodWork {
         settings.hub().setWorkoutEnd(check, end)
         say(if (end == check.recordedEnd) "Kept as it was." else "Trimmed.")
+    }
+
+    /** Keeps what was done in [workout]. The hub works out its distance from it. */
+    fun saveSteps(date: LocalDate, workout: Workout, steps: List<WorkoutStep>, every: SplitEvery, onSaved: () -> Unit) =
+        foodWork {
+            settings.hub().logSteps(workout.id, steps, every)
+            loadWorkouts(date)
+            say("Saved.")
+            onSaved()
+        }
+
+    private var workoutsJob: Job? = null
+
+    /** Gets the workouts of [date], keeping the ones on screen until they arrive. */
+    fun loadWorkouts(date: LocalDate) {
+        workoutsJob?.cancel()
+        workoutsJob = viewModelScope.launch {
+            val loaded = try {
+                DayWorkouts(date, settings.hub().workouts(date.toString()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val shown = _state.value.workouts?.takeIf { it.date == date }
+                DayWorkouts(date, shown?.list.orEmpty(), describe(e))
+            }
+            _state.update { it.copy(workouts = loaded) }
+        }
     }
 
     fun useMiles(miles: Boolean) {

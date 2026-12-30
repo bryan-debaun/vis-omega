@@ -13,11 +13,13 @@ import { isApp, latestRelease } from './apps.ts';
 import { facts, MEASURES, ratings, WINDOW_DAYS } from './card.ts';
 import { ACTIVITY, type ConfigSource } from './config.ts';
 import { type Daily, fillDays, fillToday, type Targets } from './daily.ts';
+import { invalid } from './invalid.ts';
 import { type Meal, MealError, type MealReader } from './meal.ts';
 import type { Profile } from './profile.ts';
 import type { Heckler } from './quips.ts';
 import { localDate, type State } from './status.ts';
 import { ReplaceError, type Store, type StoredEntry } from './store.ts';
+import { checkSplit, checkSteps, toWorkout } from './workout-messages.ts';
 
 export type Deps = {
   /** Read fresh on every call, because the files can change while the hub runs. */
@@ -61,8 +63,6 @@ const STATES: Record<State, TrackerState> = {
   due: TrackerState.DUE,
   overdue: TrackerState.OVERDUE,
 };
-
-const invalid = (message: string) => new ConnectError(message, Code.InvalidArgument);
 
 /** The meals an entry can be put in. */
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -396,6 +396,20 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
           'that workout has changed, or starts later',
           Code.FailedPrecondition,
         );
+      }
+      return {};
+    },
+
+    async listWorkouts({ date }) {
+      const workouts = await store.workouts.on(checkDate(date, 'date'), timeZone);
+      return { workouts: workouts.map(toWorkout) };
+    },
+
+    async logWorkoutSteps({ workoutId, steps, splitEvery }) {
+      if (!workoutId) throw invalid('workout_id is missing');
+      const log = { steps: checkSteps(steps), splitEvery: checkSplit(splitEvery) };
+      if (!(await changing(store.workouts.logSteps(workoutId, log, timeZone)))) {
+        throw new ConnectError('there is no such workout', Code.NotFound);
       }
       return {};
     },

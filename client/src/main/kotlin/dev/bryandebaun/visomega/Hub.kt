@@ -16,9 +16,12 @@ import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.HubServiceClient
 import dev.bryandebaun.visomega.v1.ReadMealResponse
+import dev.bryandebaun.visomega.v1.SplitEvery
 import dev.bryandebaun.visomega.v1.Tracker
 import dev.bryandebaun.visomega.v1.WatchTodayResponse
+import dev.bryandebaun.visomega.v1.Workout
 import dev.bryandebaun.visomega.v1.WorkoutCheck
+import dev.bryandebaun.visomega.v1.WorkoutStep
 import dev.bryandebaun.visomega.v1.archiveHealthRequest
 import dev.bryandebaun.visomega.v1.entry
 import dev.bryandebaun.visomega.v1.getAppReleaseRequest
@@ -28,7 +31,9 @@ import dev.bryandebaun.visomega.v1.healthRecord
 import dev.bryandebaun.visomega.v1.listEntriesRequest
 import dev.bryandebaun.visomega.v1.listFoodsRequest
 import dev.bryandebaun.visomega.v1.listTrackersRequest
+import dev.bryandebaun.visomega.v1.listWorkoutsRequest
 import dev.bryandebaun.visomega.v1.logEntryRequest
+import dev.bryandebaun.visomega.v1.logWorkoutStepsRequest
 import dev.bryandebaun.visomega.v1.readMealRequest
 import dev.bryandebaun.visomega.v1.removeFoodRequest
 import dev.bryandebaun.visomega.v1.saveFoodRequest
@@ -195,6 +200,22 @@ class Hub(address: String, token: String) {
                 id = check.id
                 recordedEnd = check.recordedEnd
                 endedAt = end
+            },
+            headers,
+        ).getOrThrow()
+    }
+
+    /** The synced workouts of [date], a YYYY-MM-DD on the hub's clock, earliest first. */
+    suspend fun workouts(date: String): List<Workout> =
+        client.listWorkouts(listWorkoutsRequest { this.date = date }, headers).getOrThrow().workoutsList
+
+    /** Says what was done in a workout. No steps goes back to the watch's distance. */
+    suspend fun logSteps(workoutId: String, steps: List<WorkoutStep>, splitEvery: SplitEvery) {
+        client.logWorkoutSteps(
+            logWorkoutStepsRequest {
+                this.workoutId = workoutId
+                this.steps += steps
+                this.splitEvery = splitEvery
             },
             headers,
         ).getOrThrow()

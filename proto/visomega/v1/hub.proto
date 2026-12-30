@@ -34,6 +34,11 @@ service HubService {
   rpc ArchiveHealth(ArchiveHealthRequest) returns (ArchiveHealthResponse);
   // Answers a WorkoutCheck, and corrects the workout's entries. The raw record stays as it was.
   rpc SetWorkoutEnd(SetWorkoutEndRequest) returns (SetWorkoutEndResponse);
+  // One day's synced workouts, with the steps logged for them and how each part went.
+  rpc ListWorkouts(ListWorkoutsRequest) returns (ListWorkoutsResponse);
+  // Says what was done in a workout, block by block, such as the speeds on a treadmill. Their
+  // distance takes the place of the watch's. Safe to retry: the newest log counts.
+  rpc LogWorkoutSteps(LogWorkoutStepsRequest) returns (LogWorkoutStepsResponse);
   // The newest version of an app on the hub. The file itself is a plain GET with the same token.
   rpc GetAppRelease(GetAppReleaseRequest) returns (GetAppReleaseResponse);
 }
@@ -172,6 +177,81 @@ message SetWorkoutEndRequest {
 }
 
 message SetWorkoutEndResponse {}
+
+enum StepKind {
+  STEP_KIND_UNSPECIFIED = 0;
+  STEP_KIND_WARM_UP = 1;
+  STEP_KIND_WORK = 2;
+  STEP_KIND_REST = 3;
+  STEP_KIND_COOL_DOWN = 4;
+}
+
+// A block of a workout at one speed.
+message WorkoutStep {
+  StepKind kind = 1;
+  int32 seconds = 2;
+  // 0 for standing still.
+  double meters = 3;
+  // How hard it felt, from 1 to 10. 0 when it wasn't rated.
+  int32 effort = 4;
+}
+
+message SplitEvery {
+  oneof every {
+    int32 seconds = 1;
+    double meters = 2;
+  }
+}
+
+// How a part of a workout went.
+message Stretch {
+  double seconds = 1;
+  double meters = 2;
+  // The average while the watch was reading it. 0 without any readings.
+  double heart_rate = 3;
+  // How many readings the average is made of.
+  int32 heart_rate_readings = 4;
+}
+
+message Workout {
+  string id = 1;
+  // What the watch called it, such as "Timed run". May be empty.
+  string title = 2;
+  // Health Connect's number for the kind of workout, such as 56 for running.
+  int32 exercise_type = 3;
+  google.protobuf.Timestamp started_at = 4;
+  // Corrected, if it was left running.
+  google.protobuf.Timestamp ended_at = 5;
+  // What was logged for it. Empty if nothing was.
+  repeated WorkoutStep steps = 6;
+  SplitEvery split_every = 7;
+  // One for each step.
+  repeated Stretch step_results = 8;
+  // The last one is whatever was left.
+  repeated Stretch splits = 9;
+  // What was logged for the last workout of the same kind before this one, to start from.
+  repeated WorkoutStep last_steps = 10;
+  SplitEvery last_split_every = 11;
+}
+
+message ListWorkoutsRequest {
+  // As YYYY-MM-DD on the hub's clock.
+  string date = 1;
+}
+
+message ListWorkoutsResponse {
+  // Earliest first.
+  repeated Workout workouts = 1;
+}
+
+message LogWorkoutStepsRequest {
+  string workout_id = 1;
+  // In order, from the start of the workout. None goes back to the watch's distance.
+  repeated WorkoutStep steps = 2;
+  SplitEvery split_every = 3;
+}
+
+message LogWorkoutStepsResponse {}
 
 message GetHistoryRequest {
   string tracker_id = 1;
