@@ -38,14 +38,15 @@ case "$(uname)" in
         export ANDROID_HOME="${ANDROID_HOME:-$(cygpath -m "$LOCALAPPDATA")/Android/Sdk}" ;;
 esac
 
-# Where the hub's apps folder is: here, or on another machine.
+# Where the hub's apps folder is: here, or on another machine. A call that sends nothing needs </dev/null:
+# otherwise ssh on Windows can wait on the keyboard after its command is done.
 if [[ -n "${HUB_SSH:-}" ]]; then
     folder="${HUB_DIR:-services/vis-omega}/apps"
     on_hub() { ssh -o BatchMode=yes "$HUB_SSH" "cd '$folder' && $1"; }
 else
     on_hub() { (cd apps && bash -c "$1"); }
 fi
-on_hub true # Fails now, not after the build, if it can't be reached.
+on_hub true </dev/null # Fails now, not after the build, if it can't be reached.
 
 ./gradlew --console=plain -q $(printf ':%s:assembleDebug ' "${apps[@]}")
 
@@ -71,6 +72,6 @@ for app in "${apps[@]}"; do
     printf '{"versionCode":%s,"versionName":"%s","sha256":"%s"}\n' "$code" "$name" "$sum" |
         on_hub "cat > $app.json.partial && chmod 644 $app.json.partial && mv $app.json.partial $app.json"
     # Only the newest is ever offered.
-    on_hub "for old in $app-*.apk; do [ \"\$old\" = $app-$code.apk ] || rm -- \"\$old\"; done"
+    on_hub "for old in $app-*.apk; do [ \"\$old\" = $app-$code.apk ] || rm -- \"\$old\"; done" </dev/null
     echo "$app $name is on the hub"
 done
