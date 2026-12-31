@@ -39,7 +39,7 @@ class RunService : Service() {
     }
     private val vibrator by lazy { getSystemService(VibratorManager::class.java).defaultVibrator }
     private var following: Job? = null
-    private var announced = -1
+    private var announced: Int? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -83,9 +83,11 @@ class RunService : Service() {
             return@collectLatest
         }
         awake.acquire(run.left(System.currentTimeMillis()) + 60_000)
-        if (run.left(System.currentTimeMillis()) > 2 * WARNING_MS) {
-            delay(run.left(System.currentTimeMillis()) - WARNING_MS)
-            buzz(SOON)
+        var count = run.nextCount(System.currentTimeMillis())
+        while (count != null) {
+            delay(run.left(System.currentTimeMillis()) - count * 1000L)
+            buzz(if (count > Run.COUNT_HARD) COUNT else COUNT_HARD)
+            count = (count - 1).takeIf { it > 0 }
         }
         while (run.left(System.currentTimeMillis()) > 0) delay(run.left(System.currentTimeMillis()))
         Runs.change { it?.at(System.currentTimeMillis()) }
@@ -125,7 +127,7 @@ class RunService : Service() {
         if (run != null && !run.over) {
             // The watch face counts by its own clock, which starts when the watch does.
             val offset = SystemClock.elapsedRealtime() - System.currentTimeMillis()
-            val end = run.beganAt + run.steps[run.step].seconds * 1000L + offset
+            val end = run.beganAt + run.length + offset
             OngoingActivity.Builder(this@RunService, NOTIFICATION, this)
                 .setStaticIcon(R.drawable.play)
                 .setTouchIntent(open)
@@ -144,12 +146,12 @@ class RunService : Service() {
     companion object {
         private const val CHANNEL = "run"
         private const val NOTIFICATION = 1
-        private const val WARNING_MS = 5_000L
 
         // Off, on, off, on… in milliseconds. Two long ones to go, one to ease off.
         private val WORK = longArrayOf(0, 450, 200, 450)
         private val EASY = longArrayOf(0, 700)
-        private val SOON = longArrayOf(0, 80)
+        private val COUNT = longArrayOf(0, 100)
+        private val COUNT_HARD = longArrayOf(0, 150, 100, 150)
         private val DONE = longArrayOf(0, 300, 150, 300, 150, 800)
 
         fun start(context: Context) {

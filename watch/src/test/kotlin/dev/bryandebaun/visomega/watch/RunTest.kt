@@ -28,7 +28,7 @@ class RunTest {
         }
     }
     private val began = 1_800_000_000_000L
-    private val run = Run.start(plan, began)
+    private val run = Run(plan, 0, began)
     private fun min(minutes: Double) = began + (minutes * 60_000).toLong()
 
     @Test
@@ -65,8 +65,41 @@ class RunTest {
     }
 
     @Test
+    fun `there is time to stretch before the plan begins`() {
+        val ready = Run.start(plan, began)
+        assertEquals("Get ready", ready.title())
+        assertEquals(300_000, ready.left(began))
+        assertEquals("Warm-up", ready.at(min(5.0)).title())
+        assertEquals(300_000, ready.at(min(5.0)).left(min(5.0)))
+        // A pause gives all the time there is.
+        assertEquals("Get ready", ready.paused(min(1.0)).at(min(60.0)).title())
+    }
+
+    @Test
+    fun `skipping the time to get ready leaves the countdown`() {
+        val go = Run.start(plan, began).skipped(min(1.0))
+        assertEquals("Get ready", go.title())
+        assertEquals(11_000, go.left(min(1.0)))
+        assertEquals(10, go.nextCount(min(1.0)))
+        // Again means now.
+        val now = go.skipped(min(1.0) + 2000)
+        assertEquals("Warm-up", now.title())
+        assertEquals(300_000, now.left(min(1.0) + 2000))
+    }
+
+    @Test
+    fun `the last ten seconds are counted, or three of a short block`() {
+        assertEquals(10, run.nextCount(min(1.0)))
+        assertEquals(10, run.nextCount(min(5.0) - 10_000))
+        assertEquals(7, run.nextCount(min(5.0) - 7_400))
+        assertEquals(null, run.nextCount(min(5.0) - 900))
+        val short = Run(watchPlan { briefing = briefing { steps += plannedStep { seconds = 20 } } }, 0, began)
+        assertEquals(3, short.nextCount(began))
+    }
+
+    @Test
     fun `a restart finds the same place`() {
-        for (r in listOf(run, run.paused(min(6.0)))) {
+        for (r in listOf(run, Run.start(plan, began), run.paused(min(6.0)))) {
             assertEquals(r, Run.of(WatchRun.parseFrom(r.toProto().toByteArray())))
         }
     }
