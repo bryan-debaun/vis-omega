@@ -116,12 +116,17 @@ private fun Plan(briefing: Briefing, state: UiState, model: AppModel) {
         }
     }
     Text(Briefings.total(briefing.stepsList, log), style = MaterialTheme.typography.titleMedium)
-    for (step in briefing.stepsList) {
+    for (part in Briefings.parts(briefing.stepsList)) {
+        val step = part.step
+        val line = Briefings.line(step, log)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(RunLog.name(step.kind), style = MaterialTheme.typography.titleSmall)
-                Text(Briefings.line(step, log), style = MaterialTheme.typography.bodyMedium)
+                Text(Briefings.heading(part), style = MaterialTheme.typography.titleSmall)
+                if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodyMedium)
                 if (step.cue.isNotEmpty()) Text(step.cue, style = MaterialTheme.typography.bodySmall)
+                part.rest?.cue?.takeIf { it.isNotEmpty() }?.let {
+                    Text("In each rest: ${it.replaceFirstChar(Char::lowercase)}", style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }

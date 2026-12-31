@@ -127,6 +127,9 @@ describe('tips', () => {
     expect(topics('run', slow)).toContain('Distance');
     expect(topics('run', history([[did(30, 9 * MPH, 7)]]))).not.toContain('Incline');
     expect(topics('erg', history(), 45, 120)).toContain('Splits');
+    expect(topics('erg', history(), 45, 120)).toEqual(
+      expect.arrayContaining(['Connect by Bluetooth', 'On the monitor']),
+    );
     expect(topics('erg', slow, 45, 120)).not.toContain('Splits');
     expect(topics('ride', history(), 120)).toContain('Food');
     expect(topics('ride', history(), 60)).not.toContain('Food');

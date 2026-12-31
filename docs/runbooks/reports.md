@@ -109,8 +109,9 @@ your own computers, and out of this repo.
 | `nights_after`, `workouts_after` | kind of day, and how the next night or workout went |
 
 They are all in [views.sql](../../hub/reports/views.sql), with a comment on each. `..._vs_usual` compares
-a night with your own 28 nights before it. The hub doesn't know when you had caffeine, so nothing here can
-answer that yet.
+a night with your own 28 nights before it. Food and caffeine are the usual amounts from `HUB_DAILY`, unless
+you logged some: `food_from` says which. An amount that is the same every day can't explain why one day
+differs from another, so no question here uses them.
 
 ## Restore your charts
 

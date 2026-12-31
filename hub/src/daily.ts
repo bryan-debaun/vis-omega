@@ -43,6 +43,17 @@ export const fillToday = (statuses: Status[], daily: Daily): Status[] =>
     return { ...status, state: 'done', daysOff: 0, values: { ...status.values, ...values } };
   });
 
+/** How many days of the window reached a target. A day without anything logged had the daily amount. */
+export function daysReached(
+  logged: readonly { value: number }[],
+  target: number,
+  daily: number | undefined,
+  windowDays: number,
+): number {
+  const reached = logged.filter((day) => day.value >= target).length;
+  return daily !== undefined && daily >= target ? reached + windowDays - logged.length : reached;
+}
+
 /** Counts daily amounts as logged on every day of the window. */
 export const fillDays = (
   logged: ReadonlyMap<string, number>,

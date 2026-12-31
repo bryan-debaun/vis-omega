@@ -291,6 +291,37 @@ describe('days', () => {
   });
 });
 
+describe('usual amounts', () => {
+  const food = (calories: number) => new Map([['food', { calories, protein: 100 }]]);
+
+  it('fill the days from when they were set, until something is logged', async () => {
+    const day = (ago: number) =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(plus(new Date(), -ago * 24 * 60));
+    await store.saveDaily(new Map(), day(9)); // Nothing to keep.
+    await store.saveDaily(food(1900), day(4));
+    await store.saveDaily(food(1900), day(3)); // Every restart runs this again.
+    await store.saveDaily(food(2100), day(1));
+    const entry = { trackerId: 'food', metricId: 'calories', activity: '', foodId: '', meal: '' };
+    await store.add(
+      { ...entry, id: randomUUID(), value: 2500, occurredAt: new Date(), source: 'x', servings: 0 },
+      day(2),
+    );
+    expect(await all('select since from daily_amounts order by id')).toHaveLength(2);
+    expect(
+      await all('select day, calories, protein_g, food_from from reports.days order by day'),
+    ).toEqual([
+      { day: day(4), calories: 1900, protein_g: 100, food_from: 'usual' },
+      { day: day(3), calories: 1900, protein_g: 100, food_from: 'usual' },
+      { day: day(2), calories: 2500, protein_g: null, food_from: 'logged' },
+      { day: day(1), calories: 2100, protein_g: 100, food_from: 'usual' },
+      { day: day(0), calories: 2100, protein_g: 100, food_from: 'usual' },
+    ]);
+    await store.saveDaily(new Map(), day(0)); // Taken out of .env today.
+    const { rows } = await pool.query('select max(day) as last from reports.usual_values');
+    expect(rows[0].last).toBe(day(1));
+  });
+});
+
 describe('links', () => {
   /** Nights of 7 or 8 hours, each followed by a walk whose heart rate goes by [bpm]. */
   const walks = async (days: number, bpm: (slept: number, day: number) => number) => {

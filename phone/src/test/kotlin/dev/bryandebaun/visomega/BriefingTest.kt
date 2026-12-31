@@ -31,14 +31,46 @@ class BriefingTest {
     @Test
     fun `says what each block is`() {
         assertEquals(
-            "30 min · 6 mph (10:00 /mi) · effort 3 to 4",
+            "6 mph (10:00 /mi) · effort 3 to 4",
             Briefings.line(planned(30, 3 * 1609.344, 3, 4), miles),
         )
         assertEquals(
-            "10 min · 2000 m (2:30 /500 m) · effort 4 · up to 18 strokes a minute",
+            "2000 m (2:30 /500 m) · effort 4 · up to 18 strokes a minute",
             Briefings.line(planned(10, 2000.0, 4, 4, 18), erg),
         )
-        assertEquals("20 min", Briefings.line(planned(20, 0.0, 0, 0), miles))
+        assertEquals("", Briefings.line(planned(20, 0.0, 0, 0), miles))
+    }
+
+    @Test
+    fun `puts the same pieces together, and nothing else`() {
+        val piece = planned(9, 1800.0, 3, 4, 20)
+        val rest = plannedStep {
+            kind = StepKind.STEP_KIND_REST
+            seconds = 60
+        }
+        val longRest = plannedStep {
+            kind = StepKind.STEP_KIND_REST
+            seconds = 120
+        }
+        val warmUp = plannedStep {
+            kind = StepKind.STEP_KIND_WARM_UP
+            seconds = 300
+        }
+        fun headings(vararg steps: PlannedStep) = Briefings.parts(steps.toList()).map(Briefings::heading)
+        assertEquals(
+            listOf("Warm-up · 5 min", "3 × 9 min / 1 min rest", "Warm-up · 5 min"),
+            headings(warmUp, piece, rest, piece, rest, piece, warmUp),
+        )
+        assertEquals(
+            listOf("2 × 9 min / 1 min rest", "Rest · 2 min", "Work · 9 min"),
+            headings(piece, rest, piece, longRest, piece),
+        )
+        assertEquals(
+            listOf("Work · 9 min", "Rest · 1 min", "Work · 8 min"),
+            headings(piece, rest, planned(8, 1600.0, 3, 4, 20)),
+        )
+        assertEquals(listOf("Work · 9 min", "Rest · 1 min"), headings(piece, rest))
+        assertEquals(emptyList<String>(), headings())
     }
 
     @Test

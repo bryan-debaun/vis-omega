@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { facts, type Readings, ratings } from '../src/card.ts';
 import { CONFIG_DIR, checkConfig, loadConfig, type Tracker, watchConfig } from '../src/config.ts';
-import { readAmounts } from '../src/daily.ts';
+import { daysReached, readAmounts } from '../src/daily.ts';
 import { tidy } from '../src/meal.ts';
 import { OVERNIGHT_HRV, percentileOf } from '../src/norms.ts';
 import { ageOn, type Profile, readBodySizeOnTv, readProfile } from '../src/profile.ts';
@@ -95,6 +95,11 @@ it.each([
   ['a repeated tracker', [tracker('music'), tracker('music')], /listed twice/],
   ['a missing quip set', [{ ...tracker('music'), quips: 'x' }], /no quips called "x"/],
   ['a slot the tracker lacks', [{ ...tracker('music'), quips: 'italian' }], /unknown slot {words}/],
+  [
+    'a hidden that is not yes or no',
+    [{ ...tracker('music'), hidden: 'no' as never }],
+    /hidden must be/,
+  ],
 ])('refuses %s in the config', (_name, trackers, message) => {
   expect(() => checkConfig({ ...config, trackers })).toThrow(message);
 });
@@ -228,6 +233,16 @@ describe('HUB_DAILY and HUB_TARGETS', () => {
     expect(() => readAmounts({ HUB_TARGETS: 'food.carbs=9' }, 'HUB_TARGETS', config)).toThrow(
       'HUB_TARGETS: there is no metric "food.carbs"',
     );
+  });
+});
+
+describe('daysReached', () => {
+  const logged = [{ value: 60 }, { value: 120 }];
+
+  it('counts days without a log as the daily amount', () => {
+    expect(daysReached(logged, 100, undefined, 14)).toBe(1);
+    expect(daysReached(logged, 100, 100, 14)).toBe(13);
+    expect(daysReached(logged, 100, 90, 14)).toBe(1); // The usual amount isn't enough.
   });
 });
 
