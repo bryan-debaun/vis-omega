@@ -40,6 +40,18 @@ export const SOURCES = {
     finding:
       'In 24 time-trial studies with 302 athletes, no set pacing pattern beat choosing your own. A long slow start tended to hurt.',
   },
+  ergPacing: {
+    title: 'Boillet and others, 2022',
+    url: 'https://www.frontiersin.org/articles/10.3389/fphys.2022.827875/full',
+    finding:
+      '13 trained rowers did 1,500 m on the erg three ways, in about the same time. Starting fast and fading felt hard sooner than an even pace or speeding up, and they liked it least. These were hard pieces, not easy ones.',
+  },
+  medalPacing: {
+    title: 'Mentzoni and Losnegard, 2021',
+    url: pmc(8728896),
+    finding:
+      'In 106 World and European rowing finals, the medal winners kept a more even pace than the other crews. It shows a link, not a cause.',
+  },
   runSpike: {
     title: 'Frandsen and others, 2025',
     url: pmc(12421110),

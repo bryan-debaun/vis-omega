@@ -1189,6 +1189,111 @@ describe('what was done in a workout', () => {
   });
 });
 
+describe('one workout from two apps', () => {
+  const start = new Date('2026-12-20T15:00:00Z');
+  const at = (minute: number) => timestampFromDate(new Date(start.getTime() + minute * 60_000));
+
+  async function add(
+    id: string,
+    source: string,
+    [from, to]: [number, number],
+    { type = 0, title = '', km = 0 } = {},
+  ) {
+    for (const [metricId, value] of [
+      ['minutes', Math.floor(to - from)],
+      ['distance', km],
+    ] as const) {
+      if (value === 0) continue;
+      await hub.logEntry({
+        entry: {
+          id: entryId(id, metricId),
+          trackerId: 'workout',
+          metricId,
+          value,
+          occurredAt: at(from),
+          source,
+          activity: type === 54 ? 'erging' : type === 56 ? 'running' : '',
+        },
+      });
+    }
+    const times = { startedAt: at(from), endedAt: at(to), modifiedAt: at(to) };
+    const data = JSON.stringify({ title, exerciseType: type });
+    await hub.archiveHealth({ type: 'ExerciseSession', records: [{ id, source, ...times, data }] });
+  }
+  /** The watch's recording has heart rate for its first minutes. */
+  const beats = (count: number) =>
+    hub.archiveHealth({
+      type: 'HeartRate',
+      records: Array.from({ length: count }, (_, m) => ({
+        id: `h${m}`,
+        source: 'watch',
+        startedAt: at(m),
+        endedAt: at(m + 1),
+        modifiedAt: at(m + 1),
+        data: '{"samples":[]}',
+      })),
+    });
+  const entries = async () =>
+    (await today()).entries
+      .map((e) => `${e.metricId} ${e.value} ${e.activity}`)
+      .sort((a, b) => a.localeCompare(b));
+  const workouts = async () =>
+    (await hub.listWorkouts({ date: '2026-12-20' })).workouts.map((w) => [w.id, w.exerciseType]);
+
+  it('counts once, as an erg, with the meters only ErgData has', async () => {
+    await add('g', 'watch', [0, 40], { title: 'erg' });
+    await add('c', 'ergdata', [1, 8], { type: 54, title: '7:00', km: 1.5 });
+    expect(await entries()).toEqual(['distance 1.5 erging', 'minutes 40 erging']);
+    expect(await workouts()).toEqual([['g', 54]]);
+
+    // Splits typed in take the place of both.
+    await hub.logWorkoutSteps({
+      workoutId: 'g',
+      steps: [{ kind: StepKind.WORK, seconds: 2400, meters: 7000, effort: 5 }],
+      splitEvery: { every: { case: 'meters', value: 500 } },
+    });
+    expect(await entries()).toEqual(['distance 7 erging', 'minutes 40 erging']);
+  });
+
+  it('knows an erg by the name it was given, without ErgData', async () => {
+    await add('g', 'watch', [0, 40], { title: 'Erg' });
+    await add('e', 'watch', [60, 70], { title: 'Energy drink run' });
+    expect(await workouts()).toEqual([
+      ['g', 54],
+      ['e', 0],
+    ]);
+  });
+
+  it('keeps the one with heart rate, unless the other is more than twice as long', async () => {
+    await add('g', 'watch', [0, 30], { title: 'erg' });
+    await add('c', 'ergdata', [0.5, 40], { type: 54 });
+    expect(await workouts()).toEqual([['c', 54]]);
+    await beats(30);
+    expect(await workouts()).toEqual([['g', 54]]);
+    await add('long', 'ergdata', [0.6, 80], { type: 54 });
+    expect(await workouts()).toEqual([['long', 54]]);
+  });
+
+  it('counts the other one again when the first is deleted', async () => {
+    await add('g', 'watch', [0, 40], { title: 'erg' });
+    await add('c', 'ergdata', [1, 38], { type: 54, km: 8 });
+    expect(await entries()).toEqual(['distance 8 erging', 'minutes 40 erging']);
+    await hub.archiveHealth({ type: 'ExerciseSession', deletedIds: ['g'] });
+    expect(await entries()).toEqual(['distance 8 erging', 'minutes 37 erging']);
+  });
+
+  it('leaves workouts one after the other alone, and two from the same app', async () => {
+    await add('a', 'watch', [0, 30], { type: 56 });
+    await add('b', 'ergdata', [28, 60], { type: 54 });
+    await add('c', 'ergdata', [40, 60.5], { type: 54 });
+    expect(await workouts()).toEqual([
+      ['a', 56],
+      ['b', 54],
+      ['c', 54],
+    ]);
+  });
+});
+
 describe('briefings', () => {
   const { UNSPECIFIED: NONE, RUN, ERG, SOCCER } = Sport;
   // The test clock is on a Sunday.

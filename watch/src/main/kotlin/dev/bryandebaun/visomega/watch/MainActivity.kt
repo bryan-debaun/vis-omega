@@ -153,8 +153,13 @@ private fun TransformingLazyColumnScope.planItems(plan: WatchPlan, onStart: () -
         val part = parts[i]
         Card(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
             Text(Briefings.heading(part), color = color(part.step.kind), style = MaterialTheme.typography.titleSmall)
-            val goals = Run.goals(part.step, log).joinToString(" · ")
-            if (goals.isNotEmpty()) Text(goals, style = MaterialTheme.typography.bodySmall)
+            val each = Briefings.each(part, log)
+            val goals = if (each == null) {
+                Run.goals(part.step, log)
+            } else {
+                listOf("${Briefings.goal(part, log)}: $each") + Run.goals(part.step.toBuilder().setMeters(0.0).build(), log)
+            }
+            if (goals.isNotEmpty()) Text(goals.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

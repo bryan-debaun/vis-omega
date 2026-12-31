@@ -3,6 +3,7 @@ import {
   easySpeed,
   type History,
   type PlanStep,
+  pieceSplits,
   plan,
   type Sport,
   tips,
@@ -31,8 +32,10 @@ const topics = (sport: Sport, past: History, minutes = 45, twoK: number | null =
 
 describe('easySpeed', () => {
   it('is the fastest that felt easy, from blocks long enough to tell', () => {
-    const last = [did(10, 2.2, 3), did(10, 2.4, 4), did(10, 2.6, 7), did(2, 4, 2)];
-    expect(easySpeed(history([last]))).toBeCloseTo(2.4, 9);
+    const last = [did(10, 2.4, 4), did(10, 2.6, 7), did(2, 4, 2)];
+    expect(easySpeed(history([last, [did(10, 2.2, 3)]]))).toBeCloseTo(2.4, 9);
+    // The average is 2.3.
+    expect(easySpeed(history([[did(10, 2.2, 3), did(10, 2.4, 4)]]))).toBeCloseTo(2.35, 9);
   });
   it('stays below what felt hard, or what was never rated', () => {
     expect(easySpeed(history([[did(10, 2.6, 7), did(10, 2.8, 8)]]))).toBeCloseTo(2.47, 9);
@@ -88,12 +91,36 @@ describe('plan', () => {
   });
 
   it('guesses erg splits from a 2k, until there is a log', () => {
-    const { steps } = plan('erg', 45, history(), 120);
-    expect(split(steps[1])).toBeCloseTo(147, 9);
-    expect(
-      split(plan('erg', 45, history([[did(10, 500 / 140, 4), did(10, 4, 7)]]), 120).steps[1]),
-    ).toBeCloseTo(140, 9);
+    const target = (past: History) => {
+      const work = plan('erg', 45, past, 120).steps.filter((s) => s.kind === 'work');
+      return (500 * minutesOf(work) * 60) / metersOf(work);
+    };
+    expect(target(history())).toBeCloseTo(147, 0);
+    expect(target(history([[did(10, 500 / 140, 4), did(10, 4, 7)]]))).toBeCloseTo(140, 0);
     expect(plan('erg', 45, history(), null).steps[1]).toMatchObject({ meters: 0, effortTo: 4 });
+  });
+
+  it('holds back in the first pieces, and finishes strongest', () => {
+    expect(pieceSplits(4, 154)).toEqual([156, 156, 153, 151]);
+    for (const count of [2, 3, 4, 5, 6, 7]) {
+      const splits = pieceSplits(count, 154);
+      expect(splits).toEqual(splits.toSorted((a, b) => b - a));
+      const average = splits.reduce((sum, s) => sum + s, 0) / count;
+      expect(Math.abs(average - 154)).toBeLessThanOrEqual(0.5);
+    }
+    // All of it was hard, so the target is a little slower than the slowest.
+    const past = history([[did(9, 500 / 140, 7), did(9, 500 / 146, 6)]]);
+    const { steps } = plan('erg', 50, past, null);
+    expect(
+      steps
+        .filter((s) => s.kind === 'work')
+        .map(split)
+        .map(Math.round),
+    ).toEqual([156, 156, 153, 151]);
+    const tip = tips('erg', plan('erg', 50, past, null), past, null).find(
+      (t) => t.topic === 'Target split',
+    );
+    expect(tip?.text).toContain('Aim to average 2:34: 2:36, 2:36, 2:33, 2:31.');
   });
 
   it('breaks the erg into pieces, and fits the time', () => {
