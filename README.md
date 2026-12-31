@@ -147,7 +147,8 @@ there, all sets at once or each as you finish it.
 The search runs on the hub, over about 950 exercises, and needs no internet. It matches words, so a
 description finds the right one in the first three most of the time, not always. Weights can't be
 logged yet. To add an exercise or another name for one, edit [`own.json`](hub/exercises/own.json) and
-restart the hub. The texts come from [free-exercise-db and wger](hub/exercises/README.md).
+rebuild the hub with `docker compose up -d --build --wait`. The texts come from
+[free-exercise-db and wger](hub/exercises/README.md).
 
 ## See the day
 
