@@ -302,6 +302,10 @@ export function tips(
       'thin',
       ['ergBreathingTest', 'ergBreathingHabit'],
     );
+    add(
+      'Connect by Bluetooth',
+      'Phone: press Connect on the PM5, then connect to it in ErgData. Watch: open Connected Fitness and tap Connect, then choose Connect Heart Rate on the PM5 and pick your watch. Do this before the warm-up.',
+    );
     const piece = steps.find((s) => s.kind === 'work');
     const rest = steps.find((s) => s.kind === 'rest');
     if (piece && rest) {
