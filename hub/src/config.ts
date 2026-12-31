@@ -7,6 +7,8 @@ export type Metric = {
   kind: 'sum' | 'latest';
   /** Logged as sets and reps, with one entry for each set. */
   sets?: boolean;
+  /** Only for exercises picked from the list, because the number alone would say nothing. */
+  byExercise?: boolean;
 };
 export type Tracker = {
   id: string;
@@ -55,6 +57,9 @@ function problems({ trackers, quips }: Config): string[] {
     }
     if (t.metrics.some((m) => m.sets !== undefined && typeof m.sets !== 'boolean')) {
       found.push(`${t.id}: a metric's sets must be true or false`);
+    }
+    if (t.metrics.some((m) => m.byExercise !== undefined && typeof m.byExercise !== 'boolean')) {
+      found.push(`${t.id}: a metric's byExercise must be true or false`);
     }
     if (t.optional !== undefined && typeof t.optional !== 'boolean') {
       found.push(`${t.id}: optional must be true or false`);

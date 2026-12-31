@@ -29,6 +29,8 @@ service HubService {
   rpc SaveFood(SaveFoodRequest) returns (SaveFoodResponse);
   // Takes a food off the list. Days already logged keep it.
   rpc RemoveFood(RemoveFoodRequest) returns (RemoveFoodResponse);
+  // Exercises by name, or by a description in your own words. The search runs on the hub.
+  rpc FindExercises(FindExercisesRequest) returns (FindExercisesResponse);
   // Keeps raw Health Connect records for later. They don't affect trackers, except that a workout
   // changed or deleted on the phone corrects the entries it made. Safe to retry.
   rpc ArchiveHealth(ArchiveHealthRequest) returns (ArchiveHealthResponse);
@@ -72,6 +74,8 @@ message Metric {
   double target = 4;
   // Logged as sets and reps: every set is its own entry, so 3 sets of 10 is three entries of 10.
   bool sets = 5;
+  // Every entry needs an exercise from FindExercises, so it isn't something to type a number for.
+  bool by_exercise = 6;
 }
 
 enum MetricKind {
@@ -103,6 +107,10 @@ message Entry {
   // "breakfast", "lunch", "dinner" or "snack", when one was chosen. Empty means none was, and the
   // phone puts it in a meal by the time it was eaten.
   string meal = 11;
+  // The exercise a set was, from FindExercises. Empty when it wasn't picked from there.
+  string exercise_id = 12;
+  // Its name now. Filled in by the hub, and ignored when sent.
+  string exercise_name = 13;
 }
 
 enum TrackerState {
@@ -551,4 +559,71 @@ message ArchiveHealthRequest {
 message ArchiveHealthResponse {
   // How many records were new to the hub.
   int32 added = 1;
+}
+
+message ExerciseGroup {
+  string id = 1;
+  string name = 2;
+  // The group it is part of, such as "abdominals" for the obliques. Empty for the widest ones.
+  string parent = 3;
+}
+
+// Where an exercise's text comes from, to show next to it.
+message ExerciseSource {
+  string name = 1;
+  string url = 2;
+  // Empty when nobody is named.
+  string author = 3;
+  string license = 4;
+  string license_url = 5;
+  // What it is called there, when that isn't its name here.
+  string original_name = 6;
+}
+
+// The sets of the last day an exercise was done.
+message LastSets {
+  // YYYY-MM-DD.
+  string date = 1;
+  // Reps or seconds, in the order they were done.
+  repeated double amounts = 2;
+}
+
+message Exercise {
+  string id = 1;
+  string name = 2;
+  repeated string aliases = 3;
+  // What it trains most, each from the widest group down, such as "Core › Abdominals › Obliques".
+  repeated string main_groups = 4;
+  // What it trains too, by name.
+  repeated string other_groups = 5;
+  string equipment = 6;
+  // "beginner", "intermediate", "expert" or empty.
+  string level = 7;
+  repeated string steps = 8;
+  ExerciseSource source = 9;
+  // Where to log its sets.
+  string tracker_id = 10;
+  string metric_id = 11;
+  // Held for a number of seconds, instead of repeated.
+  bool held = 12;
+  // Missing when it was never done.
+  LastSets last = 13;
+}
+
+message FindExercisesRequest {
+  // A name or a description. Empty to look through a group, the ones done before first.
+  string query = 1;
+  // An ExerciseGroup's id, which includes the groups in it. Empty for all.
+  string group = 2;
+  // Only what needs no weights or machines.
+  bool bodyweight = 3;
+}
+
+message FindExercisesResponse {
+  // The best matches first.
+  repeated Exercise exercises = 1;
+  // Every group there is.
+  repeated ExerciseGroup groups = 2;
+  // There were more matches than these.
+  bool more = 3;
 }

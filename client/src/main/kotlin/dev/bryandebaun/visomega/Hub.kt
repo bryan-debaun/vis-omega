@@ -12,6 +12,7 @@ import com.google.protobuf.Timestamp
 import com.google.protobuf.timestamp
 import dev.bryandebaun.visomega.v1.AppRelease
 import dev.bryandebaun.visomega.v1.Entry
+import dev.bryandebaun.visomega.v1.FindExercisesResponse
 import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.GetBriefingResponse
 import dev.bryandebaun.visomega.v1.GetCardResponse
@@ -27,6 +28,7 @@ import dev.bryandebaun.visomega.v1.WorkoutCheck
 import dev.bryandebaun.visomega.v1.WorkoutStep
 import dev.bryandebaun.visomega.v1.archiveHealthRequest
 import dev.bryandebaun.visomega.v1.entry
+import dev.bryandebaun.visomega.v1.findExercisesRequest
 import dev.bryandebaun.visomega.v1.getAppReleaseRequest
 import dev.bryandebaun.visomega.v1.getBriefingRequest
 import dev.bryandebaun.visomega.v1.getCardRequest
@@ -76,6 +78,8 @@ data class Draft(
     val servings: Double = 0.0,
     /** "breakfast", "lunch", "dinner" or "snack". Empty leaves it to the time it was eaten. */
     val meal: String = "",
+    /** The exercise from the hub's list that this set was. Empty if it wasn't picked from there. */
+    val exerciseId: String = "",
 )
 
 /** One Health Connect record, ready for the hub's archive. */
@@ -135,6 +139,7 @@ class Hub(address: String, token: String) {
                 foodId = draft.foodId
                 servings = draft.servings
                 meal = draft.meal
+                exerciseId = draft.exerciseId
                 occurredAt = time(draft.at)
             }
             replaces?.let { this.replaces = it }
@@ -243,6 +248,16 @@ class Hub(address: String, token: String) {
             this.minutes = minutes
         }
         client.savePlan(request, headers).getOrThrow()
+    }
+
+    /** Exercises by name or description. Without a [query], whatever is in the [group]. */
+    suspend fun findExercises(query: String, group: String, bodyweight: Boolean): FindExercisesResponse {
+        val request = findExercisesRequest {
+            this.query = query
+            this.group = group
+            this.bodyweight = bodyweight
+        }
+        return client.findExercises(request, headers).getOrThrow()
     }
 
     suspend fun saveTraining(training: Training) {

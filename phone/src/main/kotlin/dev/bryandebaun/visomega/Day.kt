@@ -83,6 +83,7 @@ data class Logged(val entries: List<Entry>) {
     val foodName: String get() = first.foodName
     val servings: Double get() = first.servings
     val activity: String get() = first.activity
+    val exerciseName: String get() = first.exerciseName
 
     /** Only what was typed on a phone can be changed here; Health Connect would disagree. */
     val byHand: Boolean get() = entries.all { it.source == "phone" }
@@ -96,11 +97,11 @@ data class Logged(val entries: List<Entry>) {
 object Day {
     /**
      * Today's entries for [trackerId], newest first, put back together into what was logged at
-     * once. Entries logged in the same second, with the same food, meal and activity, belong together.
+     * once. Entries logged in the same second, with the same food, meal, activity and exercise, belong together.
      */
     fun logged(trackerId: String, entries: List<Entry>): List<Logged> =
         entries.filter { it.trackerId == trackerId }
-            .groupBy { listOf(it.occurredAt.seconds, it.foodId, it.meal, it.activity) }
+            .groupBy { listOf(it.occurredAt.seconds, it.foodId, it.meal, it.activity, it.exerciseId) }
             .values.map(::Logged)
 
     /** Food by meal, in the order meals are eaten, leaving out the empty ones. */
@@ -109,13 +110,17 @@ object Day {
         return Meal.entries.mapNotNull { meal -> byMeal[meal]?.let { meal to it } }
     }
 
-    /** "Chicken bowl × 2", or just the numbers when no name was given. */
+    /** "Chicken bowl × 2", the exercise, or just the numbers when no name was given. */
     fun title(logged: Logged, tracker: Tracker, text: TrackerText): String {
         if (logged.foodName.isNotEmpty()) {
             val times = if (logged.servings == 1.0 || logged.servings == 0.0) "" else " × ${Foods.amount(logged.servings)}"
             return logged.foodName + times
         }
-        return if (logged.activity.isNotEmpty()) TrackerText.capital(logged.activity) else tracker.name
+        return when {
+            logged.exerciseName.isNotEmpty() -> logged.exerciseName
+            logged.activity.isNotEmpty() -> TrackerText.capital(logged.activity)
+            else -> tracker.name
+        }
     }
 
     /** "620 kcal · 40 g", or "Pull-ups: 10, 10, 8" when one metric was logged more than once. */
@@ -125,6 +130,8 @@ object Day {
             when {
                 values.isEmpty() -> null
                 values.size == 1 -> text.amount(m, values.single())
+                // The title already says which exercise it was.
+                logged.exerciseName.isNotEmpty() -> "${values.asReversed().joinToString { number(it) }} ${m.unit}"
                 else -> "${text.label(m)}: ${values.asReversed().joinToString { number(it) }}"
             }
         }.joinToString(" · ")
@@ -138,6 +145,13 @@ object Day {
     /** [entry]'s amount for [servings] of its food, from what one serving was when it was logged. */
     fun scaled(entry: Entry, servings: Double): Double =
         Math.round(entry.value / entry.servings * servings * 10) / 10.0
+
+    /** When [entry] was, moved to [time] on the same day. To the second if that is the minute it was in. */
+    fun moved(entry: Entry, zone: ZoneId, time: LocalTime): Instant {
+        val at = Instant.ofEpochSecond(entry.occurredAt.seconds, entry.occurredAt.nanos.toLong())
+        val was = at.atZone(zone)
+        return if (was.hour == time.hour && was.minute == time.minute) at else sameDay(at, zone, time)
+    }
 
     /** The same day as [at], at [time]. */
     fun sameDay(at: Instant, zone: ZoneId, time: LocalTime): Instant =
@@ -172,6 +186,7 @@ fun DayScreen(
     model: AppModel,
     tracker: Tracker,
     onAgain: (LocalDate) -> Unit,
+    onExercises: (LocalDate) -> Unit,
     onDone: () -> Unit,
 ) {
     val text = TrackerText(state.miles)
@@ -253,6 +268,7 @@ fun DayScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { logging = true }) { Text("Log") }
             if (tracker.id == Meals.TRACKER) OutlinedButton(onClick = { onAgain(day) }) { Text("Again") }
+            if (Exercises.offered(tracker)) OutlinedButton(onClick = { onExercises(day) }) { Text("Exercises") }
         }
         TextButton(onClick = onDone) { Text("Back") }
     }
@@ -333,10 +349,11 @@ private fun LoggedDialog(
 
     // Null while something typed can't be saved.
     val drafts: List<Draft>? = run {
-        val at = Day.sameDay(item.at, zone, LocalTime.of(clockPicker.hour, clockPicker.minute))
-        if (at.isAfter(Instant.now())) return@run null
+        val time = LocalTime.of(clockPicker.hour, clockPicker.minute)
         val many = if (byServings) servings.toDoubleOrNull()?.takeIf(Entries::usable) ?: return@run null else 0.0
         ordered.mapIndexed { i, e ->
+            val at = Day.moved(e, zone, time)
+            if (at.isAfter(Instant.now())) return@run null
             val value = if (byServings) {
                 Day.scaled(e, many)
             } else {
@@ -346,7 +363,7 @@ private fun LoggedDialog(
             val kept = if (byServings) many else e.servings
             Draft(
                 Day.editId(e, value, kept, at), e.trackerId, e.metricId, value, at, e.source,
-                e.activity, e.foodId, kept, e.meal,
+                e.activity, e.foodId, kept, e.meal, e.exerciseId,
             )
         }
     }

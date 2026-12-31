@@ -121,6 +121,37 @@ class DayTest {
     }
 
     @Test
+    fun `changing only the amount keeps the time, so sets stay in order`() {
+        val e = ate("12:30", "calories", 1.0, plusMs = 250)
+        val exact = Instant.ofEpochSecond(e.occurredAt.seconds, e.occurredAt.nanos.toLong())
+        assertEquals(exact, Day.moved(e, zone, LocalTime.of(12, 30)))
+        assertEquals(Day.sameDay(exact, zone, LocalTime.of(12, 31)), Day.moved(e, zone, LocalTime.of(12, 31)))
+    }
+
+    @Test
+    fun `two exercises logged in the same second stay apart`() {
+        val strength = tracker {
+            id = "strength"
+            name = "Strength"
+            metrics += metric { id = "reps"; unit = "reps"; sets = true; byExercise = true }
+        }
+        val sets = listOf("V-Up" to 5.0, "Crunch" to 10.0, "Crunch" to 12.0).map { (name, reps) ->
+            entry {
+                id = "set-${next()}"
+                trackerId = "strength"
+                metricId = "reps"
+                value = reps
+                occurredAt = at("17:00")
+                exerciseId = name
+                exerciseName = name
+            }
+        }
+        val logged = Day.logged("strength", sets)
+        assertEquals(listOf("V-Up", "Crunch"), logged.map { Day.title(it, strength, text) })
+        assertEquals(listOf("5 reps", "12, 10 reps"), logged.map { Day.amounts(it, strength, text) })
+    }
+
+    @Test
     fun `only what was typed on a phone can be changed`() {
         assertTrue(Day.logged("food", listOf(ate("12:00", "calories", 1.0))).single().byHand)
         assertFalse(Day.logged("food", listOf(ate("12:00", "calories", 1.0, source = "fitbit"))).single().byHand)

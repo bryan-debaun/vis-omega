@@ -17,6 +17,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { HubService, MealKind, Sport, StepKind, TrackerState } from '../gen/visomega/v1/hub_pb.js';
 import { type Config, type ConfigSource, loadConfig } from '../src/config.ts';
 import type { Daily, Targets } from '../src/daily.ts';
+import { listed } from '../src/exercise-messages.ts';
+import { loadExercises } from '../src/exercises.ts';
 import { MealError, type MealReader } from '../src/meal.ts';
 import { Heckler } from '../src/quips.ts';
 import { startServer } from '../src/server.ts';
@@ -29,6 +31,7 @@ const config: Config = (({ trackers, quips }) => ({
   trackers: trackers.map((t) => ({ ...t, hidden: false })),
   quips,
 }))(loadConfig());
+const exercises = loadExercises();
 // Stands in for the file watcher, so a test can change the config while the hub runs.
 let live: Config = config;
 const listeners = new Set<() => void>();
@@ -99,10 +102,14 @@ beforeEach(async () => {
   targets = undefined;
   bodySizeOnTv = false;
   appsDir = await mkdtemp(path.join(tmpdir(), 'vis-omega-apps-'));
+  const store = new Store(pool);
+  await store.saveExercises(listed(exercises));
+  await store.saveExercises(listed(exercises)); // Every restart runs this again, too.
   server = await startServer({
     appsDir,
     config: source,
-    store: new Store(pool),
+    store,
+    exercises,
     heckler: new Heckler(() => source.current.quips),
     onArchived: () => {
       archived++;
@@ -222,7 +229,7 @@ describe('logging', () => {
     expect(status?.values.pullups).toBeUndefined();
     const { trackers } = await hub.listTrackers({});
     const sets = (id: string) => trackers.find((t) => t.id === id)?.metrics.map((m) => m.sets);
-    expect(sets('strength')).toEqual([true, true, true, true]);
+    expect(new Set(sets('strength'))).toEqual(new Set([true]));
     expect(sets('water')).toEqual([false]);
   });
 
@@ -360,6 +367,73 @@ it('scores the days that add up to a target', async () => {
     ['calories', 0],
     ['protein', 100],
   ]);
+});
+
+describe('exercises', () => {
+  const find = async (query: string, more: { group?: string; bodyweight?: boolean } = {}) =>
+    (await hub.findExercises({ query, bodyweight: true, ...more })).exercises;
+  const set = (exerciseId: string, metricId: string, value: number, occurredAt = now) => ({
+    id: randomUUID(),
+    trackerId: 'strength',
+    metricId,
+    value,
+    source: 'phone',
+    occurredAt: timestampFromDate(occurredAt),
+    exerciseId,
+  });
+
+  it('are found, logged and remembered', async () => {
+    const [hold] = await find('hollow hold');
+    expect(hold).toMatchObject({
+      name: 'Hollow Hold',
+      mainGroups: ['Core › Abdominals'],
+      trackerId: 'strength',
+      metricId: 'hold',
+      held: true,
+      source: { name: 'wger', license: 'CC0', author: 'Behrooz' },
+    });
+    expect(hold?.last).toBeUndefined();
+    const id = hold?.id ?? '';
+    await hub.logEntry({ entry: set(id, 'hold', 20, daysAgo(3)) });
+    for (const [i, seconds] of [30, 25].entries()) {
+      await hub.logEntry({ entry: set(id, 'hold', seconds, new Date(+daysAgo(1) + i * 60_000)) });
+    }
+    expect((await find('hollow hold'))[0]?.last?.amounts).toEqual([30, 25]);
+    // Looking through a group starts with what was done before.
+    const core = await hub.findExercises({ group: 'core', bodyweight: true });
+    expect(core.exercises[0]?.name).toBe('Hollow Hold');
+    expect([core.exercises.length, core.more]).toEqual([30, true]);
+    const { entries } = await hub.listEntries({ date: '2026-12-19' });
+    expect(entries.map((e) => e.exerciseName)).toEqual(['Hollow Hold', 'Hollow Hold']);
+    expect((await statusOf('strength'))?.values).toEqual({});
+  });
+
+  it('name the narrowest groups, once', async () => {
+    const [found] = await find('bicycle crunch');
+    expect(found?.mainGroups).toEqual(['Core › Abdominals › Obliques']);
+  });
+
+  it('count push-ups together, however they were logged', async () => {
+    await hub.logEntry({ entry: pushups(12) });
+    const [found] = await find('push ups');
+    expect(found).toMatchObject({ name: 'Push-Up', metricId: 'pushups', held: false });
+    expect(found?.last?.amounts).toEqual([12]);
+    await hub.logEntry({ entry: set(found?.id ?? '', 'pushups', 8) });
+    expect((await statusOf('strength'))?.values).toMatchObject({ pushups: 20 });
+  });
+
+  it.each([
+    ['reps without an exercise', '', 'reps', /needs an exercise/],
+    ['an exercise that is not there', 'free/Nope', 'reps', /no such exercise/],
+    ['reps for a hold', 'free/Plank', 'reps', /counted in "hold"/],
+  ])('refuses %s', async (_name, id, metric, message) => {
+    await expect(hub.logEntry({ entry: set(id, metric, 5) })).rejects.toThrow(message);
+  });
+
+  it('refuses a group that is not there, and an essay', async () => {
+    await expect(find('', { group: 'wings' })).rejects.toThrow(/no group "wings"/);
+    await expect(find('x'.repeat(201))).rejects.toThrow(/200 characters/);
+  });
 });
 
 it('keeps a hidden tracker off the screens, and counts it', async () => {

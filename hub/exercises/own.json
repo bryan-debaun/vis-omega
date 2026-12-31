@@ -1,0 +1,1086 @@
+{
+  "groups": [
+    {
+      "id": "core",
+      "name": "Core"
+    },
+    {
+      "id": "abdominals",
+      "name": "Abdominals",
+      "in": "core"
+    },
+    {
+      "id": "obliques",
+      "name": "Obliques",
+      "in": "abdominals"
+    },
+    {
+      "id": "lower back",
+      "name": "Lower back",
+      "in": "core"
+    },
+    {
+      "id": "chest",
+      "name": "Chest"
+    },
+    {
+      "id": "back",
+      "name": "Back"
+    },
+    {
+      "id": "lats",
+      "name": "Lats",
+      "in": "back"
+    },
+    {
+      "id": "middle back",
+      "name": "Middle back",
+      "in": "back"
+    },
+    {
+      "id": "traps",
+      "name": "Traps",
+      "in": "back"
+    },
+    {
+      "id": "shoulders",
+      "name": "Shoulders"
+    },
+    {
+      "id": "arms",
+      "name": "Arms"
+    },
+    {
+      "id": "biceps",
+      "name": "Biceps",
+      "in": "arms"
+    },
+    {
+      "id": "triceps",
+      "name": "Triceps",
+      "in": "arms"
+    },
+    {
+      "id": "forearms",
+      "name": "Forearms",
+      "in": "arms"
+    },
+    {
+      "id": "legs",
+      "name": "Legs"
+    },
+    {
+      "id": "quadriceps",
+      "name": "Quadriceps",
+      "in": "legs"
+    },
+    {
+      "id": "hamstrings",
+      "name": "Hamstrings",
+      "in": "legs"
+    },
+    {
+      "id": "glutes",
+      "name": "Glutes",
+      "in": "legs"
+    },
+    {
+      "id": "calves",
+      "name": "Calves",
+      "in": "legs"
+    },
+    {
+      "id": "shins",
+      "name": "Shins",
+      "in": "legs"
+    },
+    {
+      "id": "adductors",
+      "name": "Inner thighs",
+      "in": "legs"
+    },
+    {
+      "id": "abductors",
+      "name": "Outer hips",
+      "in": "legs"
+    },
+    {
+      "id": "neck",
+      "name": "Neck"
+    }
+  ],
+  "same": {
+    "feet": "foot",
+    "lying": "lie",
+    "laying": "lie",
+    "lay": "lie",
+    "raise": "lift",
+    "raises": "lift",
+    "raised": "lift",
+    "raising": "lift",
+    "floor": "ground",
+    "rotate": "twist",
+    "rotating": "twist",
+    "rotation": "twist",
+    "one": "single",
+    "abs": "abdominals",
+    "chair": "bench",
+    "straighten": "straight"
+  },
+  "means": {
+    "stomach": "abdominals",
+    "belly": "abdominals",
+    "tummy": "abdominals",
+    "sixpack": "abdominals",
+    "side": "obliques",
+    "waist": "obliques",
+    "butt": "glutes",
+    "bum": "glutes",
+    "booty": "glutes",
+    "hams": "hamstrings",
+    "thigh": "quadriceps",
+    "pec": "chest",
+    "groin": "adductors",
+    "grip": "forearms"
+  },
+  "edits": {
+    "free/Pushups": {
+      "name": "Push-Up",
+      "aliases": [
+        "Press-up",
+        "Regular push-up"
+      ],
+      "metric": "pushups",
+      "hint": "lie face down and push yourself up with your arms"
+    },
+    "free/Pullups": {
+      "name": "Pull-Up",
+      "aliases": [
+        "Overhand pull-up"
+      ],
+      "metric": "pullups",
+      "hint": "hang from a bar with palms facing away and pull your chin over the bar"
+    },
+    "free/Parallel_Bar_Dip": {
+      "name": "Dip",
+      "aliases": [
+        "Parallel bar dip",
+        "Bar dip"
+      ],
+      "metric": "dips",
+      "bodyweight": true,
+      "hint": "hold yourself up between two bars, bend your arms and push back up"
+    },
+    "free/Sit-Up": {
+      "metric": "situps",
+      "hint": "lie on your back with knees bent and sit all the way up"
+    },
+    "free/Air_Bike": {
+      "name": "Bicycle Crunch",
+      "aliases": [
+        "Air bike"
+      ],
+      "groups": [
+        "abdominals",
+        "obliques"
+      ],
+      "hint": "lying on your back, bring opposite elbow to knee while pedaling your legs"
+    },
+    "free/Side_Bridge": {
+      "name": "Side Plank",
+      "aliases": [
+        "Side bridge"
+      ],
+      "groups": [
+        "obliques"
+      ],
+      "hold": true,
+      "hint": "hold your body straight on your side, on one elbow"
+    },
+    "free/Plank": {
+      "aliases": [
+        "Forearm plank",
+        "Front plank"
+      ],
+      "hold": true,
+      "hint": "hold your body straight on your elbows and toes, facing down"
+    },
+    "free/Butt_Lift_Bridge": {
+      "name": "Glute Bridge",
+      "aliases": [
+        "Hip bridge",
+        "Butt lift",
+        "Hip raise"
+      ],
+      "hint": "lie on your back with feet on the floor and lift your hips"
+    },
+    "free/Natural_Glute_Ham_Raise": {
+      "name": "Nordic Curl",
+      "aliases": [
+        "Natural glute-ham raise",
+        "Nordic hamstring curl"
+      ],
+      "hint": "kneel with your ankles held down and lower your body forward using your hamstrings"
+    },
+    "free/Alternate_Heel_Touchers": {
+      "name": "Heel Taps",
+      "aliases": [
+        "Alternate heel touchers",
+        "Heel touches"
+      ],
+      "groups": [
+        "obliques"
+      ],
+      "hint": "lie on your back and reach side to side to touch your heels"
+    },
+    "free/Inverted_Row": {
+      "aliases": [
+        "Australian pull-up",
+        "Bodyweight row",
+        "Horizontal pull-up"
+      ],
+      "bodyweight": true,
+      "hint": "lie under a low bar or table and pull your chest up to it"
+    },
+    "free/Bodyweight_Mid_Row": {
+      "bodyweight": true
+    },
+    "free/Knee_Hip_Raise_On_Parallel_Bars": {
+      "name": "Knee Raise on Dip Bars",
+      "aliases": [
+        "Captain's chair knee raise",
+        "Vertical knee raise"
+      ],
+      "bodyweight": true
+    },
+    "free/Wind_Sprints": {
+      "aliases": [
+        "Hanging knee raise"
+      ]
+    },
+    "free/Hanging_Leg_Raise": {
+      "aliases": [
+        "Leg raises on a pull-up bar",
+        "Straight leg raise hanging"
+      ],
+      "hint": "hang from a bar and lift your straight legs in front of you"
+    },
+    "free/Flat_Bench_Lying_Leg_Raise": {
+      "aliases": [
+        "Lying leg raise"
+      ]
+    },
+    "free/Dips_-_Chest_Version": {
+      "name": "Chest Dip",
+      "bodyweight": true
+    },
+    "free/Dips_-_Triceps_Version": {
+      "name": "Triceps Dip"
+    },
+    "free/Bench_Dips": {
+      "name": "Bench Dip",
+      "aliases": [
+        "Chair dip"
+      ],
+      "hint": "hands behind you on a chair or bench, lower your hips and push up"
+    },
+    "free/Ring_Dips": {
+      "bodyweight": true
+    },
+    "free/Muscle_Up": {
+      "aliases": [
+        "Muscle-up"
+      ],
+      "bodyweight": true,
+      "hint": "pull up and get your whole chest over the bar, then push up on top"
+    },
+    "free/Kipping_Muscle_Up": {
+      "bodyweight": true
+    },
+    "free/Mixed_Grip_Chin": {
+      "bodyweight": true
+    },
+    "free/One_Arm_Chin-Up": {
+      "bodyweight": true
+    },
+    "free/Side_To_Side_Chins": {
+      "aliases": [
+        "Archer pull-up"
+      ],
+      "bodyweight": true
+    },
+    "free/Gironda_Sternum_Chins": {
+      "bodyweight": true
+    },
+    "free/One_Handed_Hang": {
+      "bodyweight": true,
+      "hold": true
+    },
+    "free/Hyperextensions_With_No_Hyperextension_Bench": {
+      "name": "Back Extension on a Bench"
+    },
+    "free/Burpees": {
+      "aliases": [
+        "Burpee with push-up"
+      ],
+      "hint": "squat, jump your feet back, do a push-up, then jump up in the air"
+    },
+    "free/Freehand_Jump_Squat": {
+      "name": "Jump Squat",
+      "aliases": [
+        "Freehand jump squat"
+      ]
+    },
+    "free/Bodyweight_Squat": {
+      "aliases": [
+        "Squat",
+        "Air squat"
+      ],
+      "hint": "bend your knees and sit down low, then stand up"
+    },
+    "free/Bodyweight_Walking_Lunge": {
+      "aliases": [
+        "Walking lunge",
+        "Forward lunge",
+        "Lunge"
+      ],
+      "hint": "step forward and drop your back knee, then step with the other leg"
+    },
+    "free/Push-Ups_With_Feet_Elevated": {
+      "aliases": [
+        "Feet-elevated push-up"
+      ]
+    },
+    "free/Push-Ups_-_Close_Triceps_Position": {
+      "name": "Close-Grip Push-Up",
+      "aliases": [
+        "Narrow push-up",
+        "Triceps push-up"
+      ]
+    },
+    "free/Push-Up_Wide": {
+      "name": "Wide Push-Up"
+    },
+    "free/Plyo_Push-up": {
+      "name": "Plyometric Push-Up",
+      "aliases": [
+        "Clap push-up",
+        "Explosive push-up"
+      ]
+    },
+    "free/Single-Arm_Push-Up": {
+      "aliases": [
+        "One-arm push-up"
+      ]
+    },
+    "free/Rope_Jumping": {
+      "name": "Jump Rope",
+      "aliases": [
+        "Skipping rope"
+      ],
+      "hint": "jump over a rope that you swing"
+    },
+    "free/Leg_Pull-In": {
+      "aliases": [
+        "Knee tuck"
+      ]
+    },
+    "free/Ab_Roller": {
+      "aliases": [
+        "Ab wheel rollout"
+      ],
+      "hint": "kneel and roll a wheel out in front of you"
+    },
+    "free/Handstand_Push-Ups": {
+      "name": "Handstand Push-Up",
+      "hint": "upside down against a wall, lower your head and push up"
+    },
+    "free/Crunches": {
+      "name": "Crunch",
+      "hint": "lie on your back and curl your shoulders up off the floor"
+    },
+    "free/Superman": {
+      "aliases": [
+        "Back extension on the floor"
+      ],
+      "hold": true,
+      "hint": "lie face down and lift your arms and legs"
+    },
+    "free/Childs_Pose": {
+      "name": "Child's Pose"
+    },
+    "free/Russian_Twist": {
+      "groups": [
+        "obliques"
+      ],
+      "hint": "sit leaning back with your feet up and turn from side to side"
+    },
+    "free/Cross-Body_Crunch": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Elbow_to_Knee": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Decline_Oblique_Crunch": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Oblique_Crunches": {
+      "name": "Oblique Crunch",
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Oblique_Crunches_-_On_The_Floor": {
+      "name": "Oblique Crunch on the Floor",
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Side_Jackknife": {
+      "groups": [
+        "obliques"
+      ],
+      "steps": [
+        "Lie on your side with your legs straight, one on top of the other, and your top hand behind your head.",
+        "Lift your legs and your upper body toward each other, bringing your elbow toward your hip.",
+        "Lower both slowly. Do the same number on the other side."
+      ]
+    },
+    "free/Spider_Crawl": {
+      "groups": [
+        "obliques",
+        "abdominals"
+      ]
+    },
+    "free/Barbell_Side_Bend": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Dumbbell_Side_Bend": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/One-Arm_High-Pulley_Cable_Side_Bends": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Weighted_Ball_Side_Bend": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Advanced_Kettlebell_Windmill": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Double_Kettlebell_Windmill": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Kettlebell_Windmill": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Cable_Russian_Twists": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Kneeling_Cable_Crunch_With_Alternating_Oblique_Twists": {
+      "groups": [
+        "abdominals",
+        "obliques"
+      ]
+    },
+    "free/Landmine_180s": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Medicine_Ball_Full_Twist": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Pallof_Press": {
+      "groups": [
+        "abdominals",
+        "obliques"
+      ]
+    },
+    "free/Pallof_Press_With_Rotation": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Plate_Twist": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Seated_Barbell_Twist": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Standing_Cable_Wood_Chop": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "free/Torso_Rotation": {
+      "groups": [
+        "obliques"
+      ]
+    },
+    "wger/297": {
+      "groups": [
+        "abdominals"
+      ],
+      "aliases": [
+        "Hollow body hold"
+      ],
+      "hold": true,
+      "hint": "lie on your back with arms, shoulders and legs just off the floor, like a banana or a boat"
+    },
+    "wger/386": {
+      "name": "Diamond Push-Up",
+      "groups": [
+        "triceps",
+        "chest"
+      ],
+      "hint": "hands close together in a triangle"
+    },
+    "wger/718": {
+      "name": "Wall Sit",
+      "aliases": [
+        "Wall squat"
+      ],
+      "groups": [
+        "quadriceps"
+      ],
+      "hold": true,
+      "hint": "sit against a wall as if on a chair and hold it"
+    },
+    "wger/980": {
+      "name": "Commando Pull-Up",
+      "groups": [
+        "lats",
+        "biceps"
+      ]
+    },
+    "wger/983": {
+      "name": "High Knees",
+      "groups": [
+        "quadriceps"
+      ],
+      "hint": "run in place with your knees up high"
+    },
+    "wger/988": {
+      "name": "Bulgarian Split Squat",
+      "aliases": [
+        "Rear-foot-elevated split squat"
+      ],
+      "hint": "back foot up behind you on a bench or chair, and lunge down on the front leg"
+    },
+    "wger/991": {
+      "name": "Split Squat",
+      "hint": "stay in a lunge with one foot in front and go up and down"
+    },
+    "wger/999": {
+      "name": "Reverse Lunge",
+      "aliases": [
+        "Back lunge"
+      ],
+      "hint": "step backward and drop your back knee"
+    },
+    "wger/1001": {
+      "name": "High Plank",
+      "aliases": [
+        "Straight-arm plank",
+        "Push-up position hold"
+      ],
+      "hold": true,
+      "hint": "hold the top of a push-up with straight arms"
+    },
+    "wger/1020": {
+      "name": "Pistol Squat",
+      "aliases": [
+        "Single-leg squat"
+      ],
+      "hint": "squat on one leg with the other straight out in front"
+    },
+    "wger/1091": {
+      "name": "Plank Shoulder Tap",
+      "groups": [
+        "abdominals",
+        "shoulders"
+      ]
+    },
+    "wger/1200": {
+      "name": "Tibialis Raise",
+      "aliases": [
+        "Toe raise"
+      ],
+      "groups": [
+        "shins"
+      ],
+      "hint": "heels on the floor, lift your toes and the front of your feet"
+    },
+    "wger/1201": {
+      "name": "Curtsy Lunge",
+      "aliases": [
+        "Dragon squat"
+      ],
+      "hint": "cross one leg behind the other and bend, like a bow or curtsy"
+    },
+    "wger/1215": {
+      "groups": [
+        "traps",
+        "middle back"
+      ]
+    },
+    "wger/1218": {
+      "name": "Knee Push-Up",
+      "groups": [
+        "chest"
+      ],
+      "hint": "push-up on your knees, which is easier"
+    },
+    "wger/1238": {
+      "name": "Crow Pose",
+      "aliases": [
+        "Frog stand",
+        "Crow stand"
+      ],
+      "groups": [
+        "shoulders",
+        "abdominals"
+      ],
+      "hold": true,
+      "hint": "balance on your hands with your knees on your elbows"
+    },
+    "wger/1263": {
+      "name": "Back Bridge",
+      "aliases": [
+        "Wheel pose",
+        "Backbend"
+      ],
+      "groups": [
+        "lower back"
+      ],
+      "hold": true,
+      "hint": "bend backward with hands and feet on the floor and belly up"
+    },
+    "wger/1288": {
+      "name": "Side Plank Dip",
+      "aliases": [
+        "Dynamic side plank"
+      ]
+    },
+    "wger/1388": {
+      "name": "Single-Leg Romanian Deadlift",
+      "aliases": [
+        "Single-leg RDL"
+      ]
+    },
+    "wger/1435": {
+      "name": "Scapular Pull",
+      "aliases": [
+        "Scapula pulls"
+      ],
+      "hint": "hang with straight arms and pull just your shoulder blades down"
+    },
+    "wger/1572": {
+      "groups": [
+        "lower back",
+        "abdominals"
+      ],
+      "aliases": [
+        "Quadruped arm and leg raise"
+      ],
+      "hint": "on hands and knees, reach out the opposite arm and leg"
+    },
+    "wger/1605": {
+      "name": "Copenhagen Plank",
+      "aliases": [
+        "Copenhagen adduction"
+      ],
+      "groups": [
+        "adductors",
+        "obliques"
+      ],
+      "hold": true,
+      "hint": "side plank with your top leg on a bench"
+    },
+    "wger/1607": {
+      "name": "Typewriter Pull-Up",
+      "groups": [
+        "lats",
+        "biceps"
+      ]
+    },
+    "wger/1704": {
+      "name": "Tuck L-Sit",
+      "hold": true
+    },
+    "wger/1741": {
+      "name": "L-Sit Pull-Up",
+      "groups": [
+        "lats",
+        "abdominals"
+      ]
+    },
+    "wger/1743": {
+      "aliases": [
+        "Hanging windshield wipers"
+      ],
+      "groups": [
+        "obliques"
+      ]
+    },
+    "wger/1823": {
+      "groups": [
+        "abductors",
+        "glutes"
+      ],
+      "hint": "lie on your side with knees bent and open them like a shell"
+    },
+    "wger/1846": {
+      "name": "Horse Stance",
+      "groups": [
+        "adductors",
+        "glutes"
+      ],
+      "hold": true
+    },
+    "wger/1847": {
+      "name": "Straddle L-Sit",
+      "hold": true
+    },
+    "wger/1852": {
+      "name": "L-Sit",
+      "groups": [
+        "abdominals"
+      ],
+      "hold": true,
+      "hint": "hold yourself up on your hands with legs straight in front"
+    },
+    "wger/2530": {
+      "name": "Russian Push-Up"
+    },
+    "wger/2531": {
+      "name": "Elbow Lever",
+      "hold": true
+    },
+    "wger/2532": {
+      "name": "Planche Lean",
+      "hold": true
+    },
+    "wger/2675": {
+      "name": "Oblique Knee Raise on Dip Bars",
+      "aliases": [
+        "Captain's chair oblique knee raise"
+      ]
+    },
+    "wger/2681": {
+      "name": "Scapular Push-Up",
+      "hint": "push-up with straight arms, moving only your shoulder blades"
+    },
+    "wger/2690": {
+      "hold": true
+    },
+    "wger/2691": {
+      "name": "Pike Hold",
+      "hold": true
+    },
+    "wger/2730": {
+      "name": "Negative Pull-Up",
+      "aliases": [
+        "Eccentric pull-up"
+      ],
+      "hint": "start at the top of a pull-up and lower yourself slowly"
+    },
+    "wger/2731": {
+      "name": "Top Pull-Up Hold",
+      "aliases": [
+        "Flexed-arm hang"
+      ],
+      "hold": true,
+      "hint": "hold your chin over the bar"
+    },
+    "wger/2768": {
+      "name": "Pogo Jump",
+      "hint": "small quick bounces on your toes"
+    },
+    "wger/2779": {
+      "name": "Frog Pump"
+    },
+    "free/Chin-Up": {
+      "hint": "hang from a bar with palms facing you and pull your chin over the bar"
+    },
+    "free/Mountain_Climbers": {
+      "hint": "in a push-up position, run your knees to your chest in place"
+    },
+    "free/Jumping_Jacks": {
+      "hint": "jump your feet apart with arms overhead, then back together"
+    },
+    "free/Reverse_Crunch": {
+      "hint": "lie on your back and curl your knees and hips toward your chest"
+    },
+    "free/Flutter_Kicks": {
+      "hint": "lie down and kick your straight legs up and down quickly"
+    },
+    "free/Dead_Bug": {
+      "hint": "lie on your back and lower opposite arm and leg"
+    },
+    "free/Decline_Push-Up": {
+      "hint": "push-up with your feet up on something"
+    },
+    "free/Incline_Push-Up": {
+      "hint": "push-up with your hands up on a bench or table, which is easier"
+    },
+    "wger/2689": {
+      "hint": "lie flat, then fold up to touch your toes"
+    }
+  },
+  "exercises": [
+    {
+      "id": "own/dead-hang",
+      "name": "Dead Hang",
+      "aliases": [
+        "Bar hang",
+        "Passive hang"
+      ],
+      "main": [
+        "forearms",
+        "lats"
+      ],
+      "also": [
+        "shoulders"
+      ],
+      "hold": true,
+      "steps": [
+        "Hang from a pull-up bar with straight arms and your hands about shoulder-width apart.",
+        "Let your shoulders relax, and hold on for as long as your grip is good.",
+        "Step down onto the floor or a box, instead of dropping."
+      ],
+      "hint": "just hang from the bar with straight arms and hold on"
+    },
+    {
+      "id": "own/pike-push-up",
+      "name": "Pike Push-Up",
+      "aliases": [
+        "Shoulder push-up"
+      ],
+      "main": [
+        "shoulders"
+      ],
+      "also": [
+        "triceps"
+      ],
+      "steps": [
+        "From a push-up position, walk your feet in and lift your hips high, so your body makes an upside-down V.",
+        "Bend your elbows and lower the top of your head toward the floor, just in front of your hands.",
+        "Push back up. Put your feet on a box to make it harder."
+      ],
+      "hint": "push-up with your hips high in the air, like downward dog"
+    },
+    {
+      "id": "own/pseudo-planche-push-up",
+      "name": "Pseudo Planche Push-Up",
+      "main": [
+        "shoulders",
+        "chest"
+      ],
+      "also": [
+        "triceps",
+        "abdominals"
+      ],
+      "level": "intermediate",
+      "steps": [
+        "Start a push-up with your hands beside your waist and your fingers turned out.",
+        "Lean forward until your shoulders are well in front of your wrists.",
+        "Lower and push up, without letting your shoulders drift back."
+      ]
+    },
+    {
+      "id": "own/archer-push-up",
+      "name": "Archer Push-Up",
+      "aliases": [
+        "Side-to-side push-up"
+      ],
+      "main": [
+        "chest"
+      ],
+      "also": [
+        "triceps",
+        "shoulders"
+      ],
+      "level": "intermediate",
+      "steps": [
+        "Start a push-up with your hands very wide.",
+        "Lower toward one hand by bending that arm, while the other arm stays straight.",
+        "Push back to the middle, then do the other side."
+      ],
+      "hint": "push-up to one side with the other arm straight"
+    },
+    {
+      "id": "own/toes-to-bar",
+      "name": "Toes to Bar",
+      "main": [
+        "abdominals"
+      ],
+      "also": [
+        "lats",
+        "forearms"
+      ],
+      "level": "intermediate",
+      "steps": [
+        "Hang from a pull-up bar with straight arms.",
+        "Lift your straight legs until your toes touch the bar between your hands.",
+        "Lower them slowly, without swinging."
+      ],
+      "hint": "hang and lift your feet all the way up to the bar"
+    },
+    {
+      "id": "own/reverse-plank",
+      "name": "Reverse Plank",
+      "main": [
+        "glutes",
+        "lower back"
+      ],
+      "also": [
+        "hamstrings",
+        "shoulders",
+        "triceps"
+      ],
+      "hold": true,
+      "steps": [
+        "Sit with your legs straight and your hands on the floor behind your hips.",
+        "Lift your hips until your body is a straight line facing the ceiling, resting on your hands and heels.",
+        "Hold it, without letting your hips sag."
+      ],
+      "hint": "plank facing up"
+    },
+    {
+      "id": "own/calf-raise",
+      "name": "Bodyweight Calf Raise",
+      "aliases": [
+        "Heel raise",
+        "Standing calf raise without weight"
+      ],
+      "main": [
+        "calves"
+      ],
+      "steps": [
+        "Stand with the balls of your feet on a step or the floor, and a hand on something steady.",
+        "Rise onto your toes as high as you can.",
+        "Lower your heels slowly. Use one leg at a time to make it harder."
+      ],
+      "hint": "stand on a step and rise up on your toes"
+    },
+    {
+      "id": "own/shrimp-squat",
+      "name": "Shrimp Squat",
+      "main": [
+        "quadriceps",
+        "glutes"
+      ],
+      "level": "expert",
+      "steps": [
+        "Stand on one leg and hold the other foot behind you.",
+        "Squat down until your back knee touches the floor.",
+        "Stand up again without letting go of your foot."
+      ]
+    },
+    {
+      "id": "own/front-lever",
+      "name": "Front Lever",
+      "main": [
+        "lats",
+        "abdominals"
+      ],
+      "also": [
+        "shoulders"
+      ],
+      "level": "expert",
+      "hold": true,
+      "steps": [
+        "Hang from a pull-up bar with straight arms and pull your shoulders down.",
+        "Lean back and lift your body until it is flat and faces the ceiling, level with the floor.",
+        "Hold it with straight arms and legs."
+      ],
+      "hint": "hang from a bar with your whole body flat and level, facing up"
+    },
+    {
+      "id": "own/tuck-front-lever",
+      "name": "Tuck Front Lever",
+      "main": [
+        "lats",
+        "abdominals"
+      ],
+      "also": [
+        "shoulders"
+      ],
+      "level": "intermediate",
+      "hold": true,
+      "steps": [
+        "Hang from a pull-up bar with straight arms and pull your knees to your chest.",
+        "Lean back until your back is level with the floor.",
+        "Hold it with straight arms. Move your knees away from your chest to make it harder."
+      ]
+    },
+    {
+      "id": "own/back-lever",
+      "name": "Back Lever",
+      "main": [
+        "lats",
+        "shoulders"
+      ],
+      "also": [
+        "lower back",
+        "biceps"
+      ],
+      "level": "expert",
+      "hold": true,
+      "steps": [
+        "Hang from a bar or rings, tuck, and turn backward until your hips are above your hands.",
+        "Lower your body with straight arms until it is level with the floor and you face down.",
+        "Hold it in a straight line. Learn it tucked first, because it loads the elbows and shoulders."
+      ]
+    },
+    {
+      "id": "own/tuck-planche",
+      "name": "Tuck Planche",
+      "main": [
+        "shoulders",
+        "abdominals"
+      ],
+      "also": [
+        "chest",
+        "triceps"
+      ],
+      "level": "expert",
+      "hold": true,
+      "steps": [
+        "Put your hands on the floor or low bars, with straight arms.",
+        "Lean forward and pull your knees to your chest, until both feet leave the floor.",
+        "Hold it with your hips as high as your shoulders."
+      ],
+      "hint": "balance on your hands with your knees tucked and feet off the floor"
+    }
+  ]
+}

@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { watchConfig } from './config.ts';
 import { readAmounts } from './daily.ts';
+import { listed } from './exercise-messages.ts';
+import { loadExercises } from './exercises.ts';
 import { watchFeed } from './feed.ts';
 import { anthropicMeals } from './meal.ts';
 import { readBodySizeOnTv, readProfile } from './profile.ts';
@@ -27,6 +29,8 @@ pool.on('error', (error) => console.error('database connection lost:', error.mes
 await migrate(pool);
 const store = new Store(pool);
 await store.saveDaily(daily, localDate(new Date(), timeZone));
+const exercises = loadExercises();
+await store.saveExercises(listed(exercises));
 await buildReports(pool, timeZone);
 const logins = readLogins(process.env);
 await setLogins(pool, logins, timeZone);
@@ -53,6 +57,7 @@ const stopFeed = feedUrl
 const server = await startServer({
   config,
   store,
+  exercises,
   heckler: new Heckler(() => config.current.quips),
   timeZone,
   now: () => new Date(),
@@ -74,6 +79,7 @@ console.log(
 );
 if (daily.size > 0) console.log(`counted every day: ${[...daily.keys()].join(', ')}`);
 if (targets.size > 0) console.log(`daily targets: ${[...targets.keys()].join(', ')}`);
+console.log(`${exercises.all.length} exercises to search`);
 console.log(logins.reports ? 'reports login on' : 'no REPORTS_PASSWORD in .env: reports login off');
 console.log(apiKey ? 'meal photos on' : 'no ANTHROPIC_API_KEY in .env: meal photos off');
 
