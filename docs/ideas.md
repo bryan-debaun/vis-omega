@@ -81,16 +81,21 @@ Suggested split, on the Mac mini hub:
 
 ## Workouts
 
-- **Bryan:** guided workouts made for Bryan's own goals and fitness, sent to the watch. Google's apps
-  have no documented way to load one, so this probably means a Wear OS app.
+- **Bryan:** guided workouts made for Bryan's own goals and fitness, sent to the watch. The first watch
+  app only guides, next to the usual workout app. In the long run it should plan workouts, record as much
+  as it can, and send that to the hub. Steps toward it:
+  1. Send back when each block really began and ended, to fill in the log.
+  2. Rate the effort on the watch, right after a block.
+  3. Record the workout itself, with heart rate. A watch records one at a time, so this replaces the usual
+     app. It needs to be at least as reliable first.
 - Splits by time or by distance work for treadmill speeds typed in by hand. Outdoor runs could get
   them too, from the distance the watch records minute by minute.
 - **Bryan:** search for exercises, especially calisthenics beyond push-ups, sit-ups, pull-ups and
   dips: by name, by group (core > abdominals > obliques, with groups of our own), or by describing one.
 - A workout is a list of steps, each with an end (time or distance) and optional targets (pace, stroke
   rate, heart rate). What was planned and what was done use the same steps, so they can be compared.
-- Plans before a workout work on the phone, from rules and the log. Next: a reminder at a set time, and
-  the same plan on the watch.
+- Plans before a workout work on the phone and the watch, from rules and the log. Next: a reminder at a
+  set time.
 - **Bryan:** train a model on this data. Not before there is enough of it. `live_workout_plans` keeps
   what was expected and `live_workout_steps` what happened, so a first model could guess how hard a
   planned workout will feel. It has to beat a simple guess, such as "the same as last time", to be kept.

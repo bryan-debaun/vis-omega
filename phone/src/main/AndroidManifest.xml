@@ -92,6 +92,14 @@
                 android:resource="@xml/camera_paths" />
         </provider>
 
+        <!-- Google Play services only passes on what an app with the same name and key sent. -->
+        <service android:name=".WatchListener" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:path="/refresh" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".NightlySync"
             android:exported="false">

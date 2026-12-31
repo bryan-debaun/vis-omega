@@ -12,9 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# The key the installed apps are signed with. Android refuses an update signed with another one.
-# This is public: it's in every copy of the apps.
-signer=a12024576063bea911e23da7efa4c7226387f0911dffd19fdc9f1916eaaa8fcb
+source scripts/android.sh
 
 apps=("$@")
 [[ $# -gt 0 ]] || apps=(phone tv)
@@ -29,15 +27,6 @@ if [[ -n "$(git status --porcelain -- . ':!.vscode')" || "$(git rev-parse HEAD)"
     exit 1
 fi
 
-case "$(uname)" in
-    Darwin)
-        export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
-        export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}" ;;
-    MINGW* | MSYS*)
-        export JAVA_HOME="${JAVA_HOME:-C:/Program Files/Android/Android Studio/jbr}"
-        export ANDROID_HOME="${ANDROID_HOME:-$(cygpath -m "$LOCALAPPDATA")/Android/Sdk}" ;;
-esac
-
 # Where the hub's apps folder is: here, or on another machine. A call that sends nothing needs </dev/null:
 # otherwise ssh on Windows can wait on the keyboard after its command is done.
 if [[ -n "${HUB_SSH:-}" ]]; then
@@ -50,10 +39,9 @@ on_hub true </dev/null # Fails now, not after the build, if it can't be reached.
 
 ./gradlew --console=plain -q $(printf ':%s:assembleDebug ' "${apps[@]}")
 
-apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/lib/apksigner.jar"
 for app in "${apps[@]}"; do
     apk="$app/build/outputs/apk/debug/$app-debug.apk"
-    "$JAVA_HOME/bin/java" -jar "$apksigner" verify --print-certs "$apk" 2>/dev/null | grep -q "SHA-256 digest: $signer" || {
+    signed "$apk" || {
         echo "The $app app isn't signed with the key the installed one has, so nothing was published." >&2
         echo "See \"Update the apps\" in the README." >&2
         exit 1

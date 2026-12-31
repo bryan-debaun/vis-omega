@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "vis-omega"
-include(":client", ":phone", ":tv")
+include(":client", ":phone", ":tv", ":watch")

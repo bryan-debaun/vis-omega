@@ -346,6 +346,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         training = found.training,
                     )
                 }
+                // Another sport is only being looked at, until it is saved.
+                if (sport == Sport.SPORT_UNSPECIFIED || found.briefing.saved) {
+                    PlanSender.send(getApplication(), found, settings.miles)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
