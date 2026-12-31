@@ -14,6 +14,8 @@ import { type History, type Plan, plan, type Sport, usualMinutes } from './brief
 import { facts, MEASURES, ratings, WINDOW_DAYS } from './card.ts';
 import { ACTIVITY, type ConfigSource } from './config.ts';
 import { type Daily, daysReached, fillDays, fillToday, type Targets } from './daily.ts';
+import { toExercise, toGroup } from './exercise-messages.ts';
+import type { Exercises } from './exercises.ts';
 import { invalid } from './invalid.ts';
 import { type Meal, MealError, type MealReader } from './meal.ts';
 import type { Profile } from './profile.ts';
@@ -34,6 +36,7 @@ export type Deps = {
   config: ConfigSource;
   store: Store;
   heckler: Heckler;
+  exercises: Exercises;
   timeZone: string;
   now: () => Date;
   /** Who the readings belong to. Without it, the comparisons that need it are left out. */
@@ -59,6 +62,8 @@ const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const MAX_NOTE = 500;
 const MAX_FOOD_NAME = 80;
 const MAX_ARCHIVE = 1000;
+const MAX_QUERY = 200;
+const MAX_FOUND = 30;
 
 const KINDS: Record<Meal['kind'], MealKind> = {
   label: MealKind.LABEL,
@@ -144,7 +149,7 @@ async function nextWake(change: Promise<void>, signal: AbortSignal): Promise<voi
 }
 
 export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
-  const { config, store, heckler, timeZone, now, profile } = deps;
+  const { config, store, heckler, exercises, timeZone, now, profile } = deps;
   const changes = new Changes();
   // A new cadence can change who is due or overdue, so the TVs hear about it straight away.
   config.onChange(() => changes.announce());
@@ -202,6 +207,7 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
             unit: m.unit,
             target: deps.targets?.get(id)?.[m.id] ?? 0,
             sets: m.sets ?? false,
+            byExercise: m.byExercise ?? false,
             kind: m.kind === 'sum' ? MetricKind.SUM : MetricKind.LATEST,
           })),
         })),
@@ -212,7 +218,17 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
       if (!entry) throw invalid('entry is missing');
       const { trackerId, metricId, value, source, activity, servings, meal } = entry;
       const id = checkUuid(entry.id, 'entry.id');
-      findMetric(trackerId, metricId);
+      const metric = findMetric(trackerId, metricId);
+      const { exerciseId } = entry;
+      if (exerciseId !== '') {
+        const exercise = exercises.get(exerciseId);
+        if (!exercise) throw invalid('there is no such exercise');
+        if (exercise.metricId !== metricId) {
+          throw invalid(`sets of "${exerciseId}" are counted in "${exercise.metricId}"`);
+        }
+      } else if (metric.byExercise) {
+        throw invalid(`an entry for "${metricId}" needs an exercise`);
+      }
       if (!Number.isFinite(value) || value <= 0) throw invalid('entry.value must be above zero');
       if (!source) throw invalid('entry.source is missing');
       if (activity !== '') {
@@ -238,7 +254,19 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
       const replaced = replaces === undefined ? undefined : checkUuid(replaces, 'replaces');
       const stored = await changing(
         store.add(
-          { id, trackerId, metricId, value, occurredAt, source, activity, foodId, servings, meal },
+          {
+            id,
+            trackerId,
+            metricId,
+            value,
+            occurredAt,
+            source,
+            activity,
+            foodId,
+            servings,
+            meal,
+            exerciseId,
+          },
           date,
           replaced,
         ),
@@ -373,6 +401,31 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
     async removeFood({ id }) {
       await store.removeFood(checkUuid(id, 'id'));
       return {};
+    },
+
+    async findExercises({ query, group, bodyweight }) {
+      if (query.length > MAX_QUERY) {
+        throw invalid(`query must be ${MAX_QUERY} characters or fewer`);
+      }
+      if (group !== '' && exercises.path(group).length === 0) {
+        throw invalid(`there is no group "${group}"`);
+      }
+      const last = new Map((await store.lastSets()).map((s) => [s.id, s]));
+      const found = exercises.find(query, {
+        group,
+        bodyweight,
+        limit: MAX_FOUND + 1,
+        done: [...last.keys()],
+      });
+      return {
+        // One that no tracker counts can't be logged, so it isn't offered.
+        exercises: found.slice(0, MAX_FOUND).flatMap((e) => {
+          const tracker = trackers().find((t) => t.metrics.some((m) => m.id === e.metricId));
+          return tracker ? [toExercise(e, exercises, tracker.id, last.get(e.id))] : [];
+        }),
+        groups: exercises.groups.map(toGroup),
+        more: found.length > MAX_FOUND,
+      };
     },
 
     async getAppRelease({ app }) {

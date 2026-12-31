@@ -189,6 +189,16 @@ create view reports.daily_values as
   select day, tracker, metric, amount, amount, 0 from reports.usual_values u
   where not exists (select 1 from logged l where l.day = u.day and l.tracker = u.tracker);
 
+-- One row per set of strength work. "set" counts from 1 for each exercise and day. Only one of reps
+-- and seconds_held is filled in.
+create view reports.exercise_sets as
+  select local_date as day, (occurred_at at time zone '{{TIME_ZONE}}') as done_local,
+    name as exercise, main_group, body_area,
+    row_number() over (partition by local_date, exercise_id order by occurred_at, recorded_at)::int as set,
+    case when metric_id <> 'hold' then value end as reps,
+    case when metric_id = 'hold' then value end as seconds_held
+  from public.live_sets;
+
 -- One row per workout, with what the night before was like. effort is what you gave its blocks of
 -- work, weighted by their length.
 create view reports.workouts as

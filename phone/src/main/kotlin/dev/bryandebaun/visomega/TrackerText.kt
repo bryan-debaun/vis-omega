@@ -51,19 +51,27 @@ class TrackerText(private val miles: Boolean) {
 
     /** One line for each exercise today, such as "Pull-ups: 3 × 10, 1 × 8". [entries] are newest first. */
     fun sets(tracker: Tracker, entries: List<Entry>): List<String> =
-        tracker.metricsList.filter { it.sets }.mapNotNull { m ->
-            val runs = mutableListOf<Pair<Int, Double>>()
-            for (e in entries.asReversed()) {
-                if (e.trackerId != tracker.id || e.metricId != m.id) continue
-                val last = runs.lastOrNull()
-                if (last?.second == e.value) runs[runs.lastIndex] = last.first + 1 to e.value else runs += 1 to e.value
-            }
-            if (runs.isEmpty()) return@mapNotNull null
-            "${label(m)}: ${runs.joinToString { (sets, reps) -> "$sets × ${number(reps)}" }}"
+        tracker.metricsList.filter { it.sets }.flatMap { m ->
+            entries.asReversed().filter { it.trackerId == tracker.id && it.metricId == m.id }
+                // A metric of its own already names the exercise, picked from the list or not.
+                .groupBy { if (m.byExercise) it.exerciseName else label(m) }
+                .map { (name, done) ->
+                    "$name: ${runs(done.map { it.value })}${if (m.byExercise && m.unit != "reps") " ${m.unit}" else ""}"
+                }
         }
 
     companion object {
         const val MAX_SETS = 20
+
+        /** "3 × 10, 1 × 8" for sets of 10, 10, 10 and 8. */
+        fun runs(amounts: List<Double>): String {
+            val runs = mutableListOf<Pair<Int, Double>>()
+            for (amount in amounts) {
+                val last = runs.lastOrNull()
+                if (last?.second == amount) runs[runs.lastIndex] = last.first + 1 to amount else runs += 1 to amount
+            }
+            return runs.joinToString { (sets, amount) -> "$sets × ${number(amount)}" }
+        }
 
         /**
          * One amount for each set. No sets typed means one. Empty when nothing was typed, and null

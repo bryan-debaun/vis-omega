@@ -30,7 +30,9 @@
       { "id": "pushups", "unit": "push-ups", "kind": "sum", "sets": true },
       { "id": "pullups", "unit": "pull-ups", "kind": "sum", "sets": true },
       { "id": "dips", "unit": "dips", "kind": "sum", "sets": true },
-      { "id": "situps", "unit": "sit-ups", "kind": "sum", "sets": true }
+      { "id": "situps", "unit": "sit-ups", "kind": "sum", "sets": true },
+      { "id": "reps", "unit": "reps", "kind": "sum", "sets": true, "byExercise": true },
+      { "id": "hold", "unit": "sec", "kind": "sum", "sets": true, "byExercise": true }
     ]
   },
   {

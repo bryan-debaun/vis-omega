@@ -89,7 +89,7 @@ these, save a copy first, because step 3 puts them back as they are in
 
    | From | To | By |
    | --- | --- | --- |
-   | `workouts`, `nights`, `daily_values`, `link_points` | `days` | `day` |
+   | `workouts`, `nights`, `daily_values`, `exercise_sets`, `link_points` | `days` | `day` |
    | `workout_blocks`, `workout_minutes` | `workouts` | `workout_id` |
    | `link_points` | `links` | `number` |
 
@@ -121,6 +121,7 @@ your own computers, and out of this repo.
 | `workout_minutes` | minute of a workout |
 | `plans` | plan you chose, next to what you did |
 | `daily_values` | day and number of any tracker, such as push-ups |
+| `exercise_sets` | set of an exercise, with its muscle group |
 | `links`, `link_points` | question about two numbers, and the points behind it |
 | `nights_after`, `workouts_after` | kind of day, and how the next night or workout went |
 

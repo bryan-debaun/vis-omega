@@ -10,6 +10,7 @@ import com.google.protobuf.Timestamp
 import dev.bryandebaun.visomega.v1.AppRelease
 import dev.bryandebaun.visomega.v1.Briefing
 import dev.bryandebaun.visomega.v1.Entry
+import dev.bryandebaun.visomega.v1.FindExercisesResponse
 import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.ReadMealResponse
@@ -67,6 +68,9 @@ data class UiState(
     val briefingProblem: String? = null,
     /** Which day is for what. Null until it is loaded. */
     val training: Training? = null,
+    /** What the last search for an exercise found. Null until it is loaded. */
+    val exercises: FindExercisesResponse? = null,
+    val exercisesProblem: String? = null,
 )
 
 /** One day's synced workouts, or why they can't be shown. */
@@ -211,6 +215,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         activity: String = "",
         meal: Meal? = null,
         at: Instant = Instant.now(),
+        exerciseId: String = "",
+        onDone: () -> Unit = {},
     ) {
         viewModelScope.launch {
             var sent = 0
@@ -221,7 +227,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     hub.log(
                         Draft(
                             UUID.randomUUID().toString(), trackerId, metricId, value, now, "phone", activity,
-                            meal = meal?.id.orEmpty(),
+                            meal = meal?.id.orEmpty(), exerciseId = exerciseId,
                         ),
                     )
                     sent++
@@ -233,6 +239,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 _state.update { it.copy(message = "${if (sent == 0) "Not logged" else "Only the first $sent of ${amounts.size} were logged"}. ${describe(e)}") }
             }
+            onDone()
         }
     }
 
@@ -286,6 +293,25 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             say("Saved.")
             onSaved()
         }
+
+    private var exercisesJob: Job? = null
+
+    /** Looks for exercises, keeping the ones on screen until the answer is there. */
+    fun findExercises(query: String, group: String, bodyweight: Boolean) {
+        exercisesJob?.cancel()
+        exercisesJob = viewModelScope.launch {
+            // Waits for a pause in the typing.
+            if (query.isNotEmpty()) delay(200)
+            try {
+                val found = settings.hub().findExercises(query, group, bodyweight)
+                _state.update { it.copy(exercises = found, exercisesProblem = null) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(exercisesProblem = describe(e)) }
+            }
+        }
+    }
 
     private var workoutsJob: Job? = null
 

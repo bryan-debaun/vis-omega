@@ -23,9 +23,21 @@ export type Entry = {
   servings: number;
   /** Breakfast, lunch, dinner or snack, when it was chosen. Empty otherwise. */
   meal: string;
+  /** Empty when the set wasn't picked from the list of exercises. */
+  exerciseId?: string;
 };
-/** An entry read back, with its food's name as it is now. */
-export type StoredEntry = Entry & { foodName: string };
+/** An entry read back, with the names of its food and exercise as they are now. */
+export type StoredEntry = Entry & { foodName: string; exerciseId: string; exerciseName: string };
+/** An exercise as the reports name it. */
+export type ListedExercise = {
+  id: string;
+  name: string;
+  mainGroup: string;
+  bodyArea: string;
+  metricId: string;
+};
+/** The sets of the last day it was done, in order. */
+export type LastSets = { id: string; date: string; amounts: number[] };
 export type Food = { id: string; name: string; calories: number; proteinG: number };
 export type HealthRecord = {
   id: string;
@@ -46,7 +58,9 @@ const ENTRY = `id, tracker_id as "trackerId", metric_id as "metricId", value,
   occurred_at as "occurredAt", source, coalesce(activity, '') as activity,
   coalesce(food_id::text, '') as "foodId", coalesce(servings, 0) as servings,
   coalesce(meal, '') as meal,
-  coalesce((select name from foods where foods.id = food_id), '') as "foodName"`;
+  coalesce((select name from foods where foods.id = food_id), '') as "foodName",
+  coalesce(exercise_id, '') as "exerciseId",
+  coalesce((select name from exercises where exercises.id = exercise_id), '') as "exerciseName"`;
 const FOOD = 'id, name, calories, protein as "proteinG"';
 
 export async function migrate(pool: pg.Pool): Promise<void> {
@@ -109,8 +123,8 @@ export class Store {
     await this.#insert(
       `insert into entries
          (id, tracker_id, metric_id, value, occurred_at, local_date, source, replaces, activity,
-          food_id, servings, meal)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) on conflict (id) do nothing`,
+          food_id, servings, meal, exercise_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) on conflict (id) do nothing`,
       [
         entry.id,
         entry.trackerId,
@@ -124,6 +138,7 @@ export class Store {
         entry.foodId || null,
         entry.foodId ? entry.servings : null,
         entry.meal || null,
+        entry.exerciseId || null,
       ],
     );
     const stored = await this.#pool.query<StoredEntry>(
@@ -297,6 +312,35 @@ export class Store {
       'update foods set removed_at = coalesce(removed_at, clock_timestamp()) where id = $1',
       [id],
     );
+  }
+
+  /** Copies the list of exercises into the database. Safe to repeat, and never removes one. */
+  async saveExercises(list: ListedExercise[]): Promise<void> {
+    await this.#pool.query(
+      `insert into exercises (id, name, main_group, body_area, metric_id)
+       select * from unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
+       on conflict (id) do update set name = excluded.name, main_group = excluded.main_group,
+         body_area = excluded.body_area, metric_id = excluded.metric_id`,
+      [
+        list.map((e) => e.id),
+        list.map((e) => e.name),
+        list.map((e) => e.mainGroup || null),
+        list.map((e) => e.bodyArea || null),
+        list.map((e) => e.metricId),
+      ],
+    );
+  }
+
+  /** Every exercise done before, the latest first. */
+  async lastSets(): Promise<LastSets[]> {
+    const result = await this.#pool.query<LastSets>(
+      `select exercise_id as id, local_date as date,
+         array_agg(value order by occurred_at, recorded_at) as amounts
+       from (select *, max(local_date) over (partition by exercise_id) as last from live_sets) s
+       where local_date = last
+       group by exercise_id, local_date order by max(occurred_at) desc`,
+    );
+    return result.rows;
   }
 
   /** Keeps what a photo cost to read, so the real price can be added up. */

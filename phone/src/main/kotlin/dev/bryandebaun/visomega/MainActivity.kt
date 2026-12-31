@@ -96,6 +96,9 @@ private fun App(model: AppModel = viewModel()) {
     var showBriefing by rememberSaveable { mutableStateOf(false) }
     // The day foods are logged again for, as YYYY-MM-DD, or null for now.
     var foodsDay by rememberSaveable { mutableStateOf<String?>(null) }
+    var showExercises by rememberSaveable { mutableStateOf(false) }
+    // The same for exercises.
+    var exercisesDay by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
 
     LaunchedEffect(state.message) {
@@ -120,6 +123,8 @@ private fun App(model: AppModel = viewModel()) {
         MealScreen(state, model, onDone = { showMeal = false })
     } else if (showFoods) {
         FoodsScreen(state, model, day = foodsDay?.let(LocalDate::parse), onDone = { showFoods = false })
+    } else if (showExercises) {
+        ExercisesScreen(state, model, day = exercisesDay?.let(LocalDate::parse), onDone = { showExercises = false })
     } else if (showBriefing) {
         BriefingScreen(
             state,
@@ -139,6 +144,10 @@ private fun App(model: AppModel = viewModel()) {
                 foodsDay = it.toString()
                 showFoods = true
             },
+            onExercises = {
+                exercisesDay = it.toString()
+                showExercises = true
+            },
             onDone = {
                 showDay = null
                 model.openDay(null)
@@ -154,6 +163,10 @@ private fun App(model: AppModel = viewModel()) {
                 foodsDay = null
                 showFoods = true
             },
+            onExercises = {
+                exercisesDay = null
+                showExercises = true
+            },
             onDay = { showDay = it.id },
             onBriefing = { showBriefing = true },
         )
@@ -167,6 +180,7 @@ private fun TodayScreen(
     onSettings: () -> Unit,
     onMeal: () -> Unit,
     onAgain: () -> Unit,
+    onExercises: () -> Unit,
     onDay: (Tracker) -> Unit,
     onBriefing: () -> Unit,
 ) {
@@ -237,6 +251,7 @@ private fun TodayScreen(
                     onOpen = { onDay(tracker) },
                     onPhoto = onMeal.takeIf { tracker.id == Meals.TRACKER },
                     onAgain = onAgain.takeIf { tracker.id == Meals.TRACKER },
+                    onExercises = onExercises.takeIf { Exercises.offered(tracker) },
                 )
             }
         }
@@ -298,6 +313,7 @@ private fun TrackerCard(
     onOpen: () -> Unit,
     onPhoto: (() -> Unit)? = null,
     onAgain: (() -> Unit)? = null,
+    onExercises: (() -> Unit)? = null,
 ) {
     val (label, color) = when (status?.state) {
         TrackerState.TRACKER_STATE_DONE -> "Done" to Color(0xFF7BC67B)
@@ -327,6 +343,7 @@ private fun TrackerCard(
             }
             onAgain?.let { TextButton(onClick = it) { Text("Again") } }
             onPhoto?.let { TextButton(onClick = it) { Text("Photo") } }
+            onExercises?.let { TextButton(onClick = it) { Text("Exercises") } }
             TextButton(onClick = onLog) { Text("Log") }
         }
     }
@@ -350,7 +367,8 @@ internal fun LogDialog(
     val typed = remember { mutableStateMapOf<String, String>() }
     val sets = remember { mutableStateMapOf<String, String>() }
     // Null while something typed can't be logged.
-    val amounts = tracker.metricsList.map { m ->
+    val metrics = tracker.metricsList.filter { !it.byExercise }
+    val amounts = metrics.map { m ->
         if (m.sets) {
             TrackerText.eachSet(sets[m.id].orEmpty(), typed[m.id].orEmpty())?.map { m.id to it }
         } else {
@@ -378,7 +396,7 @@ internal fun LogDialog(
                 // Picking a meal starts the clock at its usual time.
                 if (day != null) key(meal) { TimeOnDay(day, if (food) meal.usual else LocalTime.NOON) { picked = it } }
                 if (food) NameField("Name, to log it again later", name) { name = it }
-                for (metric in tracker.metricsList) {
+                for (metric in metrics) {
                     if (metric.sets) {
                         SetsRow(
                             text.label(metric),
@@ -397,12 +415,12 @@ internal fun LogDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
                 }
-                if (tracker.metricsList.any { it.sets }) {
+                if (metrics.any { it.sets }) {
                     Text(
                         "Up to ${TrackerText.MAX_SETS} sets. If the reps change between sets, log them separately.",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                } else if (tracker.metricsCount > 1) {
+                } else if (metrics.size > 1) {
                     Text("Leave a box empty to skip it.", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -419,13 +437,20 @@ internal fun LogDialog(
     )
 }
 
-/** "Pull-ups  [Sets] × [Reps]". */
+/** "Pull-ups  [Sets] × [Reps]", or another [unit] than reps. */
 @Composable
-private fun SetsRow(name: String, sets: String, reps: String, onSets: (String) -> Unit, onReps: (String) -> Unit) {
+internal fun SetsRow(
+    name: String,
+    sets: String,
+    reps: String,
+    onSets: (String) -> Unit,
+    onReps: (String) -> Unit,
+    unit: String = "Reps",
+) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f))
-        for ((label, value, onChange) in listOf(Triple("Sets", sets, onSets), Triple("Reps", reps, onReps))) {
-            if (label == "Reps") Text("×")
+        for ((label, value, onChange) in listOf(Triple("Sets", sets, onSets), Triple(unit, reps, onReps))) {
+            if (label == unit) Text("×")
             OutlinedTextField(
                 value = value,
                 onValueChange = onChange,

@@ -59,6 +59,31 @@ class TrackerTextTest {
     }
 
     @Test
+    fun `exercises from the list are named, each on its own line`() {
+        val strength = tracker {
+            id = "strength"
+            metrics += metric { id = "pushups"; unit = "push-ups"; sets = true }
+            metrics += metric { id = "reps"; unit = "reps"; sets = true; byExercise = true }
+            metrics += metric { id = "hold"; unit = "sec"; sets = true; byExercise = true }
+        }
+        fun set(metric: String, amount: Double, name: String = "") = entry {
+            trackerId = "strength"; metricId = metric; value = amount; exerciseName = name
+        }
+        val newestFirst = listOf(
+            set("hold", 30.0, "Plank"),
+            set("reps", 12.0, "Crunch"),
+            set("reps", 5.0, "V-Up"),
+            set("reps", 12.0, "Crunch"),
+            set("pushups", 10.0, "Push-Up"),
+            set("pushups", 10.0),
+        )
+        assertEquals(
+            listOf("Push-ups: 2 × 10", "Crunch: 2 × 12", "V-Up: 1 × 5", "Plank: 1 × 30 sec"),
+            miles.sets(strength, newestFirst),
+        )
+    }
+
+    @Test
     fun `a label does not repeat itself`() {
         assertEquals("Pull-ups", label("pullups", "pull-ups"))
         assertEquals("Volume (oz)", label("volume", "oz"))

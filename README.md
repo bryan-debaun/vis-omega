@@ -137,6 +137,18 @@ same calories and protein without a photo or an API key.
 Foods can be renamed, corrected and removed there. Days already logged keep their numbers. The names
 are in the hub's `foods` table and its backups, and nowhere else.
 
+## Find an exercise
+
+Tap **Exercises** on the strength card, and type a name or what it looks like, such as "on hands and
+knees, reach opposite arm and leg". Or pick a muscle group: core opens to abdominals, and those to
+obliques. Each one has its steps, its other names, and what you did last time. Log reps or seconds
+there, all sets at once or each as you finish it.
+
+The search runs on the hub, over about 950 exercises, and needs no internet. It matches words, so a
+description finds the right one in the first three most of the time, not always. Weights can't be
+logged yet. To add an exercise or another name for one, edit [`own.json`](hub/exercises/own.json) and
+restart the hub. The texts come from [free-exercise-db and wger](hub/exercises/README.md).
+
 ## See the day
 
 Tap a tracker's card to see what was logged today, each with its time. Food is split into

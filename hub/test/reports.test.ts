@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listed } from '../src/exercise-messages.ts';
+import { loadExercises } from '../src/exercises.ts';
 import { buildReports, Refresher, readLogins, refreshReports, setLogins } from '../src/reports.ts';
 import { migrate, Store } from '../src/store.ts';
 
@@ -289,6 +291,65 @@ describe('days', () => {
       },
     ]);
   });
+});
+
+it('names every set, and the muscles it was for', async () => {
+  await store.saveExercises(listed(loadExercises()));
+  const base = {
+    trackerId: 'strength',
+    activity: '',
+    foodId: '',
+    meal: '',
+    servings: 0,
+    source: 'x',
+  };
+  const sets = [
+    ['pushups', 10, undefined],
+    ['pushups', 8, 'free/Pushups'],
+    ['hold', 40, 'free/Side_Bridge'],
+  ] as const;
+  for (const [i, [metricId, value, exerciseId]] of sets.entries()) {
+    await store.add(
+      {
+        ...base,
+        id: randomUUID(),
+        metricId,
+        value,
+        occurredAt: plus(at('2026-12-01T18:00:00Z'), i),
+        ...(exerciseId ? { exerciseId } : {}),
+      },
+      '2026-12-01',
+    );
+  }
+  expect(
+    await all(`select exercise, main_group, body_area, set, reps, seconds_held
+      from reports.exercise_sets order by done_local`),
+  ).toEqual([
+    {
+      exercise: 'Push-Up',
+      main_group: 'Chest',
+      body_area: 'Chest',
+      set: 1,
+      reps: 10,
+      seconds_held: null,
+    },
+    {
+      exercise: 'Push-Up',
+      main_group: 'Chest',
+      body_area: 'Chest',
+      set: 2,
+      reps: 8,
+      seconds_held: null,
+    },
+    {
+      exercise: 'Side Plank',
+      main_group: 'Obliques',
+      body_area: 'Core',
+      set: 1,
+      reps: null,
+      seconds_held: 40,
+    },
+  ]);
 });
 
 describe('usual amounts', () => {
