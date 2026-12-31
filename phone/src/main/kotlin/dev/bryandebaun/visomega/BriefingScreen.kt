@@ -118,7 +118,7 @@ private fun Plan(briefing: Briefing, state: UiState, model: AppModel) {
     Text(Briefings.total(briefing.stepsList, log), style = MaterialTheme.typography.titleMedium)
     for (part in Briefings.parts(briefing.stepsList)) {
         val step = part.step
-        val line = Briefings.line(step, log)
+        val line = Briefings.line(part, log)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(Briefings.heading(part), style = MaterialTheme.typography.titleSmall)

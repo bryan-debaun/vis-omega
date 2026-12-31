@@ -74,6 +74,25 @@ class BriefingTest {
     }
 
     @Test
+    fun `gives each piece its own split, and the average`() {
+        val rest = plannedStep {
+            kind = StepKind.STEP_KIND_REST
+            seconds = 60
+        }
+        // 500 m in these seconds, for 9 minutes.
+        val pieces = listOf(156, 156, 153, 151).map { planned(9, 500.0 * 540 / it, 3, 4, 20) }
+        val part = Briefings.parts(pieces.flatMap { listOf(it, rest) }.dropLast(1)).single()
+        assertEquals("4 × 9 min / 1 min rest", Briefings.heading(part))
+        assertEquals(
+            "2:34 /500 m on average: 2:36, 2:36, 2:33, 2:31 · effort 3 to 4 · up to 20 strokes a minute",
+            Briefings.line(part, erg),
+        )
+        val same = Briefings.parts(listOf(pieces[0], rest, pieces[0])).single()
+        assertNull(Briefings.each(same, erg))
+        assertEquals(Briefings.line(pieces[0], erg), Briefings.line(same, erg))
+    }
+
+    @Test
     fun `adds the plan up, without a distance when part of it goes by feel`() {
         val known = planned(30, 1609.344, 3, 4)
         assertEquals("60 min · 2 mi · effort up to 6", Briefings.total(listOf(known, planned(30, 1609.344, 5, 6)), miles))

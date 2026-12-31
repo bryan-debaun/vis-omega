@@ -47,12 +47,17 @@ const treadmill = (metersPerSecond: number) =>
 const erg = (metersPerSecond: number) => 500 / Math.round(500 / metersPerSecond);
 
 /**
- * The fastest speed that has felt easy, in meters a second. Without one, a little below what was
- * done last. 0 when nothing was logged.
+ * The fastest speed that has felt easy, in meters a second. Pieces that get quicker count halfway
+ * between their average and the last one, because nobody could hold the last one all along. Without an
+ * easy one, a little below what was done last. 0 when nothing was logged.
  */
 export function easySpeed({ logged }: History): number {
-  const blocks = logged.flatMap(work).filter((s) => s.seconds >= TELLING_SECONDS);
-  const easy = blocks.filter((s) => s.effort > 0 && s.effort <= EASY).map(speed);
+  const telling = logged.map((steps) => work(steps).filter((s) => s.seconds >= TELLING_SECONDS));
+  const blocks = telling.flat();
+  const easy = telling
+    .map((steps) => steps.filter((s) => s.effort > 0 && s.effort <= EASY))
+    .filter((steps) => steps.length > 0)
+    .map((steps) => (distance(steps) / total(steps) + Math.max(...steps.map(speed))) / 2);
   if (easy.length > 0) return Math.max(...easy);
   const hard = blocks.filter((s) => s.effort > EASY).map(speed);
   if (hard.length > 0) return Math.min(...hard) * 0.95;
@@ -122,6 +127,21 @@ function planRun(minutes: number, history: History): Omit<Plan, 'minutes'> {
  */
 const FROM_2K = { easy: 6.6 + 20, threshold: 6.6 + 8 };
 
+/**
+ * Seconds to add to the target split in each quarter: hold back for half, get under it in the third,
+ * and finish strongest. It averages the target.
+ */
+const QUARTERS = [2, 2, -1, -3];
+
+/** The split of each piece, in whole seconds, around [target]. */
+export function pieceSplits(count: number, target: number): number[] {
+  const added = Array.from({ length: count }, (_, i) => {
+    return QUARTERS[Math.floor(((i + 0.5) / count) * QUARTERS.length)] ?? 0;
+  });
+  const middle = added.reduce((sum, s) => sum + s, 0) / count;
+  return added.map((s) => Math.round(target + s - middle));
+}
+
 function planErg(minutes: number, history: History, ergSplit: number | null) {
   const guess = (slower: number) => (ergSplit ? 500 / (ergSplit + slower) : 0);
   const known = easySpeed(history);
@@ -135,23 +155,31 @@ function planErg(minutes: number, history: History, ergSplit: number | null) {
       effortTo: 2,
       strokeRate: 18,
     });
-  const pieces = (count: number, seconds: number, rest: number, piece: Partial<PlanStep>) =>
-    Array.from({ length: count * 2 - 1 }, (_, i) =>
-      i % 2 === 0
-        ? block('work', seconds, piece)
-        : block('rest', rest, { cue: 'Stand up and move your back.' }),
-    );
+  /** Around [metersPerSecond], or by feel when it is 0. */
+  const pieces = (
+    count: number,
+    seconds: number,
+    rest: number,
+    metersPerSecond: number,
+    piece: Partial<PlanStep>,
+  ) => {
+    const splits = metersPerSecond > 0 ? pieceSplits(count, Math.round(500 / metersPerSecond)) : [];
+    return Array.from({ length: count * 2 - 1 }, (_, i) => {
+      if (i % 2 === 1) return block('rest', rest, { cue: 'Stand up and move your back.' });
+      const split = splits[i / 2];
+      return block('work', seconds, { ...piece, meters: split ? (500 * seconds) / split : 0 });
+    });
+  };
   const between = minutes * 60 - WARM_UP - COOL_DOWN;
 
   if (easy > 0 && roomForMore(history)) {
     const count = Math.max(2, Math.floor((between + 120) / 420));
     const quicker = Math.max(easy * 1.05, guess(FROM_2K.threshold));
-    const steps = pieces(count, 300, 120, {
-      meters: paced(quicker, 300),
+    const steps = pieces(count, 300, 120, quicker, {
       effortFrom: HARD,
       effortTo: 7,
       strokeRate: 24,
-      cue: 'Same split every piece. If the last one gets away from you, the first was too fast.',
+      cue: 'If the last one gets away from you, the first was too fast.',
     });
     return {
       title: `${count} quicker pieces on the erg`,
@@ -161,8 +189,7 @@ function planErg(minutes: number, history: History, ergSplit: number | null) {
   const count = Math.max(2, Math.round(between / 660));
   // Half minutes, because odd seconds are hard to set on the monitor.
   const seconds = Math.floor((between - (count - 1) * 60) / count / 30) * 30;
-  const steps = pieces(count, seconds, 60, {
-    meters: paced(easy, seconds),
+  const steps = pieces(count, seconds, 60, easy, {
     effortFrom: 3,
     effortTo: EASY,
     strokeRate: 20,
@@ -288,6 +315,20 @@ export function tips(
     }
   }
   if (sport === 'erg') {
+    const pieces = steps.filter((s) => s.kind === 'work');
+    const piece = pieces[0];
+    if (piece && piece.meters > 0) {
+      const clockSplit = (of: PlanStep[]) => clock(Math.round((500 * total(of)) / distance(of)));
+      const last = hard
+        ? 'and finish with the strongest one.'
+        : 'and make the last one the quickest, but still easy.';
+      add(
+        'Target split',
+        `Aim to average ${clockSplit(pieces)}: ${pieces.map((s) => clockSplit([s])).join(', ')}. Hold back for the first half, then get under the average, ${last} Rate each piece afterward, and your next target follows from that.`,
+        'some',
+        ['ergPacing', 'medalPacing', 'pacing'],
+      );
+    }
     if (!known && ergSplit) {
       add(
         'Splits',
@@ -306,10 +347,9 @@ export function tips(
       'Connect by Bluetooth',
       'Phone: press Connect on the PM5, then connect to it in ErgData. Watch: open Connected Fitness and tap Connect, then choose Connect Heart Rate on the PM5 and pick your watch. Do this before the warm-up.',
     );
-    const piece = steps.find((s) => s.kind === 'work');
     const rest = steps.find((s) => s.kind === 'rest');
     if (piece && rest) {
-      const count = steps.filter((s) => s.kind === 'work').length;
+      const count = pieces.length;
       add(
         'On the monitor',
         `After the warm-up, choose Select Workout, New Workout, then Intervals: Time. Set ${clock(piece.seconds)} of work and ${clock(rest.seconds)} of rest, and row ${count} of them.`,

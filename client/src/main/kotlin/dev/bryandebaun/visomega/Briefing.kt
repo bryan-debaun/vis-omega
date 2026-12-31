@@ -37,10 +37,16 @@ object Briefings {
         steps.maxOf { it.effortTo }.takeIf { it > 0 }?.let { "effort up to $it" },
     ).joinToString(" · ")
 
-    /** A block, or the same one several times with a rest in between. */
-    data class Part(val step: PlannedStep, val times: Int = 1, val rest: PlannedStep? = null)
+    /** A block, or several alike with a rest in between. Only how far they go can differ. */
+    data class Part(val pieces: List<PlannedStep>, val rest: PlannedStep? = null) {
+        val step get() = pieces.first()
+        val times get() = pieces.size
+    }
 
-    /** Puts pieces that are all the same together, the way rowers write them: 5 × 9 min / 1 min rest. */
+    private fun alike(a: PlannedStep, b: PlannedStep?) =
+        b != null && a.toBuilder().setMeters(0.0).build() == b.toBuilder().setMeters(0.0).build()
+
+    /** Puts pieces that are alike together, the way rowers write them: 5 × 9 min / 1 min rest. */
     fun parts(steps: List<PlannedStep>): List<Part> {
         val found = mutableListOf<Part>()
         var i = 0
@@ -48,10 +54,10 @@ object Briefings {
             val step = steps[i]
             val rest = steps.getOrNull(i + 1)?.takeIf { it.kind == StepKind.STEP_KIND_REST }
             var times = 1
-            while (rest != null && steps.getOrNull(i + 2 * times - 1) == rest && steps.getOrNull(i + 2 * times) == step) {
+            while (rest != null && steps.getOrNull(i + 2 * times - 1) == rest && alike(step, steps.getOrNull(i + 2 * times))) {
                 times++
             }
-            found += if (times > 1) Part(step, times, rest) else Part(step)
+            found += if (times > 1) Part(List(times) { steps[i + 2 * it] }, rest) else Part(listOf(step))
             i += 2 * times - 1
         }
         return found
@@ -62,6 +68,23 @@ object Briefings {
         fun minutes(step: PlannedStep) = "${RunLog.trimmed(step.seconds / 60.0)} min"
         val rest = part.rest ?: return "${RunLog.name(part.step.kind)} · ${minutes(part.step)}"
         return "${part.times} × ${minutes(part.step)} / ${minutes(rest)} rest"
+    }
+
+    /** "2:34 /500 m on average", or just the goal when every piece has the same one. Null by feel. */
+    fun goal(part: Part, log: RunLog): String? =
+        log.goal(part.pieces.sumOf { it.seconds }, part.pieces.sumOf { it.meters })
+            ?.let { if (each(part, log) == null) it else "$it on average" }
+
+    /** "2:36, 2:36, 2:33, 2:31", or null when every piece goes as fast. */
+    fun each(part: Part, log: RunLog): String? {
+        val goals = part.pieces.map { log.goal(it.seconds, it.meters)?.substringBefore(' ') }
+        return if (goals.distinct().size > 1) goals.joinToString { it ?: "by feel" } else null
+    }
+
+    /** A part's [line], with the goal of each piece when they differ. */
+    fun line(part: Part, log: RunLog): String {
+        val each = each(part, log) ?: return line(part.step, log)
+        return "${goal(part, log)}: $each · ${line(part.step.toBuilder().setMeters(0.0).build(), log)}"
     }
 
     /** "5.2 mph (11:32 /mi) · effort 3 to 4", and the stroke rate on the erg. Empty for a rest. */
