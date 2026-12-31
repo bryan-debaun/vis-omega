@@ -4,6 +4,7 @@ import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
   type Entry as EntryMessage,
   EntrySchema,
+  type GetChartsResponse,
   type HubService,
   MealKind,
   MetricKind,
@@ -12,6 +13,7 @@ import {
 import { isApp, latestRelease } from './apps.ts';
 import { type History, type Plan, plan, type Sport, usualMinutes } from './briefing.ts';
 import { facts, MEASURES, ratings, WINDOW_DAYS } from './card.ts';
+import { ChartsNotReady } from './charts.ts';
 import { ACTIVITY, type ConfigSource } from './config.ts';
 import { type Daily, daysReached, fillDays, fillToday, type Targets } from './daily.ts';
 import { toExercise, toGroup } from './exercise-messages.ts';
@@ -37,6 +39,8 @@ export type Deps = {
   store: Store;
   heckler: Heckler;
   exercises: Exercises;
+  /** The charts for the phone. Throws ChartsNotReady while the reports are being filled. */
+  charts: () => Promise<GetChartsResponse>;
   timeZone: string;
   now: () => Date;
   /** Who the readings belong to. Without it, the comparisons that need it are left out. */
@@ -426,6 +430,15 @@ export function hubService(deps: Deps): ServiceImpl<typeof HubService> {
         groups: exercises.groups.map(toGroup),
         more: found.length > MAX_FOUND,
       };
+    },
+
+    async getCharts() {
+      try {
+        return await deps.charts();
+      } catch (error) {
+        if (!(error instanceof ChartsNotReady)) throw error;
+        throw new ConnectError(error.message, Code.FailedPrecondition);
+      }
     },
 
     async getAppRelease({ app }) {

@@ -16,6 +16,7 @@ import dev.bryandebaun.visomega.v1.FindExercisesResponse
 import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.GetBriefingResponse
 import dev.bryandebaun.visomega.v1.GetCardResponse
+import dev.bryandebaun.visomega.v1.GetChartsResponse
 import dev.bryandebaun.visomega.v1.HubServiceClient
 import dev.bryandebaun.visomega.v1.ReadMealResponse
 import dev.bryandebaun.visomega.v1.SplitEvery
@@ -32,6 +33,7 @@ import dev.bryandebaun.visomega.v1.findExercisesRequest
 import dev.bryandebaun.visomega.v1.getAppReleaseRequest
 import dev.bryandebaun.visomega.v1.getBriefingRequest
 import dev.bryandebaun.visomega.v1.getCardRequest
+import dev.bryandebaun.visomega.v1.getChartsRequest
 import dev.bryandebaun.visomega.v1.getQuipsRequest
 import dev.bryandebaun.visomega.v1.healthRecord
 import dev.bryandebaun.visomega.v1.listEntriesRequest
@@ -259,6 +261,9 @@ class Hub(address: String, token: String) {
         }
         return client.findExercises(request, headers).getOrThrow()
     }
+
+    /** What to draw about the past year. */
+    suspend fun charts(): GetChartsResponse = client.getCharts(getChartsRequest {}, headers).getOrThrow()
 
     suspend fun saveTraining(training: Training) {
         client.saveTraining(saveTrainingRequest { this.training = training }, headers).getOrThrow()

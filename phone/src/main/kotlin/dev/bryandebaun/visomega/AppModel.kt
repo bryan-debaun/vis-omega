@@ -11,6 +11,7 @@ import dev.bryandebaun.visomega.v1.AppRelease
 import dev.bryandebaun.visomega.v1.Briefing
 import dev.bryandebaun.visomega.v1.Entry
 import dev.bryandebaun.visomega.v1.FindExercisesResponse
+import dev.bryandebaun.visomega.v1.GetChartsResponse
 import dev.bryandebaun.visomega.v1.Food
 import dev.bryandebaun.visomega.v1.GetCardResponse
 import dev.bryandebaun.visomega.v1.ReadMealResponse
@@ -71,6 +72,9 @@ data class UiState(
     /** What the last search for an exercise found. Null until it is loaded. */
     val exercises: FindExercisesResponse? = null,
     val exercisesProblem: String? = null,
+    /** The past months, for the charts. Null until they are loaded. */
+    val charts: GetChartsResponse? = null,
+    val chartsProblem: String? = null,
 )
 
 /** One day's synced workouts, or why they can't be shown. */
@@ -328,6 +332,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 DayWorkouts(date, shown?.list.orEmpty(), describe(e))
             }
             _state.update { it.copy(workouts = loaded) }
+        }
+    }
+
+    /** Brings the charts up to date, keeping the ones on screen until the answer is there. */
+    fun loadCharts() {
+        viewModelScope.launch {
+            try {
+                val found = settings.hub().charts()
+                _state.update { it.copy(charts = found, chartsProblem = null) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(chartsProblem = describe(e)) }
+            }
         }
     }
 

@@ -31,6 +31,8 @@ service HubService {
   rpc RemoveFood(RemoveFoodRequest) returns (RemoveFoodResponse);
   // Exercises by name, or by a description in your own words. The search runs on the hub.
   rpc FindExercises(FindExercisesRequest) returns (FindExercisesResponse);
+  // What to draw about the past year, from the same tables as Metabase. For your own screen only.
+  rpc GetCharts(GetChartsRequest) returns (GetChartsResponse);
   // Keeps raw Health Connect records for later. They don't affect trackers, except that a workout
   // changed or deleted on the phone corrects the entries it made. Safe to retry.
   rpc ArchiveHealth(ArchiveHealthRequest) returns (ArchiveHealthResponse);
@@ -626,4 +628,78 @@ message FindExercisesResponse {
   repeated ExerciseGroup groups = 2;
   // There were more matches than these.
   bool more = 3;
+}
+
+message GetChartsRequest {}
+
+enum ChartKind {
+  CHART_KIND_UNSPECIFIED = 0;
+  // One value a week.
+  CHART_KIND_LINE = 1;
+  // A sum for each week, stacked by series.
+  CHART_KIND_BARS = 2;
+  // Single days.
+  CHART_KIND_DOTS = 3;
+}
+
+message ChartPoint {
+  // The day, or the Monday of the week, as YYYY-MM-DD.
+  string day = 1;
+  double value = 2;
+  // How many nights, days or workouts it is made of.
+  int32 count = 3;
+}
+
+message ChartSeries {
+  // Such as "walking". Empty when there is only one.
+  string name = 1;
+  // Oldest first.
+  repeated ChartPoint points = 2;
+}
+
+message Chart {
+  ChartKind kind = 1;
+  string title = 2;
+  string about = 3;
+  string unit = 4;
+  // What the counts are of, such as "nights". Empty when each point is a single one.
+  string counted = 5;
+  // Decimals worth showing.
+  int32 digits = 6;
+  repeated ChartSeries series = 7;
+}
+
+message LinkPoint {
+  string day = 1;
+  double x = 2;
+  double y = 3;
+}
+
+// From -1 to 1, and where the true value probably lies.
+message LinkRange {
+  double strength = 1;
+  double low = 2;
+  double high = 3;
+}
+
+// Whether two numbers move together. It never says what causes what.
+message Link {
+  string question = 1;
+  string x_name = 2;
+  string y_name = 3;
+  // In words, such as "no clear link" or "too few points to say".
+  string verdict = 4;
+  // How many points there are.
+  int32 count = 5;
+  // Missing with too few points.
+  LinkRange range = 6;
+  repeated LinkPoint points = 7;
+}
+
+message GetChartsResponse {
+  repeated Chart charts = 1;
+  // The ones with the most points first.
+  repeated Link links = 2;
+  // The last heart rate in them, such as "Dec 30, 9:12 PM". They are worked out about once an hour.
+  string up_to = 3;
 }

@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { readCharts } from './charts.ts';
 import { watchConfig } from './config.ts';
 import { readAmounts } from './daily.ts';
 import { listed } from './exercise-messages.ts';
@@ -58,6 +59,7 @@ const server = await startServer({
   config,
   store,
   exercises,
+  charts: () => readCharts(pool),
   heckler: new Heckler(() => config.current.quips),
   timeZone,
   now: () => new Date(),

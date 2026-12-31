@@ -2,11 +2,12 @@
 
 Metabase runs next to the hub and shows dashboards in the browser. Power BI Desktop, on a Windows PC,
 reads the same views. Both are free, and both sign in as `reports`, which can read the `reports` schema
-and nothing else.
+and nothing else. The **Charts** button in the phone app needs neither, and nothing on this page to set up.
 
 ```text
 the archive  →  views in the schema "reports"  →  Metabase (on the hub's machine, over Tailscale)
                                                →  Power BI Desktop (on a PC, through an SSH tunnel)
+                                               →  the hub  →  Charts in the phone app
 ```
 
 The steps are for the Raspberry Pi. On a Mac, leave out `sudo`.

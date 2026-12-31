@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChartsNotReady, readCharts } from '../src/charts.ts';
 import { listed } from '../src/exercise-messages.ts';
 import { loadExercises } from '../src/exercises.ts';
 import { buildReports, Refresher, readLogins, refreshReports, setLogins } from '../src/reports.ts';
@@ -435,6 +436,50 @@ describe('links', () => {
       from reports.nights_after order by activity`);
     expect(rows[1]).toEqual({ activity: 'soccer', nights: 1, bpm: 6 });
     expect(rows[0]).toMatchObject({ activity: 'no workout', nights: 5 });
+  });
+});
+
+describe('charts for the phone', () => {
+  it('are missing until the reports are filled', async () => {
+    await expect(readCharts(pool)).rejects.toThrow(ChartsNotReady);
+    // The connection is fit for use again.
+    await refreshReports(pool);
+    expect(await readCharts(pool)).toMatchObject({ charts: [], upTo: '' });
+  });
+
+  it('say how much is behind each week', async () => {
+    // Two nights in the week of Monday, November 2, none in the next, one in the week after.
+    for (const [day, bpm] of [
+      ['2026-11-03', 50],
+      ['2026-11-04', 53],
+      ['2026-11-17', 60],
+    ] as const) {
+      await sleep(at(`${day}T06:00:00Z`), 480);
+      await beat(at(`${day}T06:00:00Z`), 480, () => bpm);
+    }
+    await workout(at('2026-11-03T18:00:00Z'), 30, 57);
+    await workout(at('2026-11-05T18:00:00Z'), 20, 57);
+    await workout(at('2026-11-05T20:00:00Z'), 45, 64);
+    await refreshReports(pool);
+
+    const { charts, links, upTo } = await readCharts(pool);
+    const chart = (title: string) => charts.find((c) => c.title === title);
+    expect(chart('Heart rate while asleep')?.series[0]?.points).toMatchObject([
+      { day: '2026-11-02', value: 51.5, count: 2 },
+      { day: '2026-11-16', value: 60, count: 1 },
+    ]);
+    expect(chart('Workout minutes each week')?.series).toMatchObject([
+      { name: 'running', points: [{ day: '2026-11-02', value: 50, count: 2 }] },
+      { name: 'soccer', points: [{ day: '2026-11-02', value: 45, count: 1 }] },
+    ]);
+    expect(chart('Weight')).toBeUndefined();
+    expect(upTo).toBe('Nov 17, 7:59 AM');
+    // With so little data, no link has a strength.
+    expect(links.length).toBeGreaterThan(5);
+    for (const link of links) {
+      expect(link.points).toHaveLength(link.count);
+      expect(link.range).toBeUndefined();
+    }
   });
 });
 
