@@ -84,8 +84,6 @@ class TrackerText(private val miles: Boolean) {
             return if (count == null || each == null) null else List(count) { each.toDouble() }
         }
 
-        const val KM_PER_MILE = 1.609344
-
         fun capital(text: String): String = text.replaceFirstChar { it.uppercase() }
     }
 }

@@ -35,5 +35,6 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)
     implementation(libs.health.connect)
+    implementation(libs.play.wearable)
     testImplementation(libs.junit)
 }

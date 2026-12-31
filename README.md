@@ -11,7 +11,8 @@ Early days: the phone and TV apps both talk to the hub. The phone can also estim
 | [`proto/`](proto/visomega/v1/hub.proto) | The contract between the hub and every device. |
 | [`phone/`](phone) | Android app (Kotlin, Compose). Shows today's status live from the hub, logs anything by hand, and sends workouts, sleep, weight, steps, resting heart rate and HRV from Health Connect to the hub: about every 15 minutes on Wi-Fi while the phone is in use, when the app opens, and between 9 and 10 PM even if the phone is asleep, once you tap **Allow syncing while asleep** in the app. |
 | [`tv/`](tv) | Android TV screensaver (Kotlin). The Ω card: an Ω that beats at your resting heart rate, wedges and sports-card ratings for each group, how you compare with people like you, and the hub's insults. Live while it's on screen; the last card it got if the hub is off. Warning: the insults swear. |
-| [`client/`](client) | The hub client both apps share, generated from `proto/`. |
+| [`watch/`](watch) | Wear OS app (Kotlin, Compose). Gets today's plan from the phone, counts its blocks down, and buzzes when one ends. |
+| [`client/`](client) | What the apps share: the hub client, generated from `proto/`, and the words for plans. |
 | [`docs/ideas.md`](docs/ideas.md) | Where this is going. |
 
 Personal health data never belongs in this repository. Exports go in `data/`, which Git
@@ -207,6 +208,10 @@ advice.
 **Use this plan** keeps it. After the workout, **Workout** shows it next to what you logged, and **As
 planned** fills in its blocks. Plans are kept as they were shown, in `live_workout_plans`.
 
+The [watch app](docs/runbooks/watch.md) shows the same plan. It gets it from the phone and keeps it, so it
+also works away from the phone. Start it next to your usual workout app: it buzzes at each new block, and
+records nothing itself.
+
 ## Look back
 
 Use **‹ Earlier** and **Later ›** to look back at past days, and **Log** or **Again** there to fill in
@@ -237,7 +242,7 @@ pnpm lint && pnpm typecheck && pnpm test
 The apps need the Android SDK and JDK 17 or newer:
 
 ```sh
-./gradlew :phone:assembleDebug :tv:assembleDebug :phone:testDebugUnitTest :tv:testDebugUnitTest
+./gradlew assembleDebug testDebugUnitTest
 ```
 
 The phone app is generated from the same [`hub.proto`](proto/visomega/v1/hub.proto) as the hub,
@@ -279,6 +284,7 @@ doesn't make its Android build tools for ARM Linux.
   scan, tap **More details**, then **Install without scanning**.
 - **TV:** by itself. It downloads while the screensaver shows, and installs after it closes. Opening **Vis Omega**
   from the TV's apps and leaving it again does the same.
+- **Watch:** with `scripts/install-watch.sh`, over Wi-Fi. See [the runbook](docs/runbooks/watch.md).
 
 Entries, settings and permissions are kept. Each app needs Android's "install unknown apps" switch
 on once. If an update is refused or fails, the installed version keeps working. The TV doesn't try

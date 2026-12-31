@@ -1,16 +1,17 @@
 package dev.bryandebaun.visomega
 
-import androidx.health.connect.client.records.ExerciseSessionRecord
 import dev.bryandebaun.visomega.v1.PlannedStep
 import dev.bryandebaun.visomega.v1.SplitEvery
 import dev.bryandebaun.visomega.v1.StepKind
 import dev.bryandebaun.visomega.v1.Stretch
-import dev.bryandebaun.visomega.v1.Workout
 import dev.bryandebaun.visomega.v1.WorkoutStep
 import dev.bryandebaun.visomega.v1.splitEvery
 import dev.bryandebaun.visomega.v1.workoutStep
 import java.util.Locale
 import kotlin.math.abs
+
+/** The hub keeps kilometers, so miles are only for showing and typing. */
+const val KM_PER_MILE = 1.609344
 
 /** One block of a run or erg piece while it is being typed. */
 data class StepRow(
@@ -27,7 +28,7 @@ data class StepRow(
  * functions, so they can be tested.
  */
 class RunLog(miles: Boolean, val erg: Boolean = false) {
-    private val meters = if (erg) 1.0 else if (miles) TrackerText.KM_PER_MILE * 1000 else 1000.0
+    private val meters = if (erg) 1.0 else if (miles) KM_PER_MILE * 1000 else 1000.0
     val distanceUnit = if (erg) "m" else if (miles) "mi" else "km"
     val speedUnit = if (erg) "Split" else if (miles) "mph" else "km/h"
 
@@ -102,6 +103,13 @@ class RunLog(miles: Boolean, val erg: Boolean = false) {
         return amount + (pace(seconds.toDouble(), distance)?.let { " ($it)" } ?: "")
     }
 
+    /** What to set or keep to: "5 mph", or "2:20 /500 m" on the erg. Null when it goes by feel. */
+    fun goal(seconds: Int, distance: Double): String? = when {
+        distance < 1 -> null
+        erg -> pace(seconds.toDouble(), distance)
+        else -> "${trimmed(speed(seconds, distance))} $speedUnit"
+    }
+
     /** "0.5 mi in 4:50 · 9:40 /mi · 151 bpm". A whole mile is its own pace, so it isn't said twice. */
     fun line(split: Stretch): String = listOfNotNull(
         "${distance(split.meters)} in ${clock(split.seconds)}",
@@ -164,26 +172,6 @@ class RunLog(miles: Boolean, val erg: Boolean = false) {
 
         fun name(kind: StepKind): String = KINDS.firstOrNull { it.first == kind }?.second ?: "Work"
 
-        private val ON_FOOT = setOf(
-            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
-            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL,
-            ExerciseSessionRecord.EXERCISE_TYPE_WALKING,
-        )
-        private val ERG = setOf(
-            ExerciseSessionRecord.EXERCISE_TYPE_ROWING,
-            ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE,
-        )
-
-        /** How to log a workout, or null for one that has no speeds or meters to type in. */
-        fun of(workout: Workout, miles: Boolean): RunLog? = when (workout.exerciseType) {
-            in ON_FOOT -> RunLog(miles)
-            in ERG -> RunLog(miles, erg = true)
-            else -> null
-        }
-
-        /** Whole minutes from start to end, rounded down as the hub does. */
-        fun minutes(workout: Workout): Long = (workout.endedAt.seconds - workout.startedAt.seconds) / 60
-
         /** Where a new block goes: at the end, but before the cool-down. */
         fun nextPlace(rows: List<StepRow>): Int =
             if (rows.lastOrNull()?.kind == StepKind.STEP_KIND_COOL_DOWN) rows.size - 1 else rows.size
@@ -200,7 +188,7 @@ class RunLog(miles: Boolean, val erg: Boolean = false) {
         }
 
         /** Two decimals at most, and none that say nothing: "5.2", "12". */
-        internal fun trimmed(value: Double): String =
+        fun trimmed(value: Double): String =
             "%.2f".format(Locale.US, value).trimEnd('0').trimEnd('.')
 
         private fun whole(value: Double): String = Math.round(value).toString()

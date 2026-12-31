@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package visomega.v1;
+
+import "visomega/v1/hub.proto";
+
+option java_multiple_files = true;
+option java_package = "dev.bryandebaun.visomega.v1";
+
+// What the phone and the watch tell each other. The hub doesn't use it.
+
+// Today's plan, as the phone last got it from the hub.
+message WatchPlan {
+  // The day it is for, as YYYY-MM-DD.
+  string date = 1;
+  // Missing when nothing is planned.
+  Briefing briefing = 2;
+  bool miles = 3;
+}
+
+// A plan being followed. The watch keeps it, so that a restart doesn't lose the place.
+message WatchRun {
+  WatchPlan plan = 1;
+  // Which block, from 0. The number of blocks once all are done.
+  int32 step = 2;
+  // When that block began, in milliseconds since 1970, moved later by every pause.
+  int64 began_ms = 3;
+  // 0 while it is running.
+  int64 paused_ms = 4;
+}
