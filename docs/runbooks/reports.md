@@ -85,9 +85,25 @@ these, save a copy first, because step 3 puts them back as they are in
 5. If it says it can't make an encrypted connection, choose **OK**. The tunnel already encrypts it.
 6. Pick these views, then **Load**: `days`, `workouts`, `nights`, `workout_blocks`, `workout_minutes`,
    `daily_values`, `links` and `link_points`.
-7. In the model view, connect `day` in each one to `day` in `days`, and `workout_id` in
-   `workout_blocks` and `workout_minutes` to `workouts`. In **Table tools**, mark `days` as the date
-   table.
+7. In the model view, make these connections, and delete any others it made by itself:
+
+   | From | To | By |
+   | --- | --- | --- |
+   | `workouts`, `nights`, `daily_values`, `link_points` | `days` | `day` |
+   | `workout_blocks`, `workout_minutes` | `workouts` | `workout_id` |
+   | `link_points` | `links` | `number` |
+
+   Then select `days` and choose **Table tools → Mark as date table**, with `day`.
+
+A first page to try, which Metabase can't do as easily: click a workout and see its heart rate.
+
+1. A **scatter chart** from `workouts`: `slept_hours` on X, `avg_bpm` on Y, `activity` as the legend, and
+   `workout_id` as the values.
+2. A **line chart** from `workout_minutes`: `minute` on X and `bpm` on Y, as an average.
+3. A **card** with the count of `workout_id` from `workouts`, so you see how many points are behind it.
+4. A **slicer** with `activity` from `workouts`.
+
+Compare one activity at a time, because running and walking have different heart rates anyway.
 
 To update, open the tunnel again and choose **Refresh**.
 
