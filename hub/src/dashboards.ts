@@ -51,6 +51,13 @@ from reports.days
 where ${column} is not null
 group by week order by week`;
 
+/** Each kind has a color in COLORS, and in the phone app. */
+export const WEEKLY_MINUTES_SQL = `select date_trunc('week', day::timestamp)::date as "Week",
+  case when activity in ('walking', 'soccer', 'cycling', 'running', 'erging', 'strength')
+    then activity when activity = 'treadmill' then 'running' else 'other' end as "Activity",
+  round(sum(minutes)) as "Minutes", count(*) as "Workouts"
+from reports.workouts group by 1, 2 order by 1, 2`;
+
 /** The one with the most points first, so its chart isn't empty. */
 export const QUESTIONS_SQL = 'select question from reports.links order by points desc, number';
 
@@ -92,11 +99,7 @@ from reports.heart_rate_minutes`,
       {
         name: 'Workout minutes each week',
         about: 'Climbing, golf and anything else rare is under "other".',
-        sql: `select date_trunc('week', day::timestamp)::date as "Week",
-  case when activity in ('walking', 'soccer', 'cycling', 'running', 'erging', 'strength')
-    then activity when activity = 'treadmill' then 'running' else 'other' end as "Activity",
-  round(sum(minutes)) as "Minutes"
-from reports.workouts group by 1, 2 order by 1, 2`,
+        sql: WEEKLY_MINUTES_SQL,
         display: 'bar',
         settings: {
           ...axes('Week', 'Minutes'),

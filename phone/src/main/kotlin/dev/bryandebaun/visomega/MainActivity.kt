@@ -96,6 +96,7 @@ private fun App(model: AppModel = viewModel()) {
     var showBriefing by rememberSaveable { mutableStateOf(false) }
     // The day foods are logged again for, as YYYY-MM-DD, or null for now.
     var foodsDay by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCharts by rememberSaveable { mutableStateOf(false) }
     var showExercises by rememberSaveable { mutableStateOf(false) }
     // The same for exercises.
     var exercisesDay by rememberSaveable { mutableStateOf<String?>(null) }
@@ -125,6 +126,8 @@ private fun App(model: AppModel = viewModel()) {
         FoodsScreen(state, model, day = foodsDay?.let(LocalDate::parse), onDone = { showFoods = false })
     } else if (showExercises) {
         ExercisesScreen(state, model, day = exercisesDay?.let(LocalDate::parse), onDone = { showExercises = false })
+    } else if (showCharts) {
+        ChartsScreen(state, model, onDone = { showCharts = false })
     } else if (showBriefing) {
         BriefingScreen(
             state,
@@ -169,6 +172,7 @@ private fun App(model: AppModel = viewModel()) {
             },
             onDay = { showDay = it.id },
             onBriefing = { showBriefing = true },
+            onCharts = { showCharts = true },
         )
     }
 }
@@ -183,6 +187,7 @@ private fun TodayScreen(
     onExercises: () -> Unit,
     onDay: (Tracker) -> Unit,
     onBriefing: () -> Unit,
+    onCharts: () -> Unit,
 ) {
     var logging by remember { mutableStateOf<Tracker?>(null) }
     val statuses = state.today?.statusesList.orEmpty().associateBy { it.trackerId }
@@ -235,6 +240,7 @@ private fun TodayScreen(
 
         // Nothing until the hub has answered, so an older hub just doesn't offer it.
         if (state.training != null) BriefingCard(state.briefing, state.miles, onBriefing)
+        if (state.connected) OutlinedButton(onClick = onCharts) { Text("Charts") }
 
         for ((group, trackers) in state.trackers.groupBy { it.group }) {
             Text(group, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))

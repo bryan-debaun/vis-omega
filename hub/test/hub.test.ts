@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
   type Client,
@@ -13,8 +14,17 @@ import {
 import { createConnectTransport, createGrpcTransport } from '@connectrpc/connect-node';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { HubService, MealKind, Sport, StepKind, TrackerState } from '../gen/visomega/v1/hub_pb.js';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  type GetChartsResponse,
+  GetChartsResponseSchema,
+  HubService,
+  MealKind,
+  Sport,
+  StepKind,
+  TrackerState,
+} from '../gen/visomega/v1/hub_pb.js';
+import { ChartsNotReady } from '../src/charts.ts';
 import { type Config, type ConfigSource, loadConfig } from '../src/config.ts';
 import type { Daily, Targets } from '../src/daily.ts';
 import { listed } from '../src/exercise-messages.ts';
@@ -32,6 +42,7 @@ const config: Config = (({ trackers, quips }) => ({
   quips,
 }))(loadConfig());
 const exercises = loadExercises();
+const charts = vi.fn<() => Promise<GetChartsResponse>>();
 // Stands in for the file watcher, so a test can change the config while the hub runs.
 let live: Config = config;
 const listeners = new Set<() => void>();
@@ -110,6 +121,7 @@ beforeEach(async () => {
     config: source,
     store,
     exercises,
+    charts,
     heckler: new Heckler(() => source.current.quips),
     onArchived: () => {
       archived++;
@@ -434,6 +446,13 @@ describe('exercises', () => {
     await expect(find('', { group: 'wings' })).rejects.toThrow(/no group "wings"/);
     await expect(find('x'.repeat(201))).rejects.toThrow(/200 characters/);
   });
+});
+
+it('gives the charts, or says why there are none yet', async () => {
+  charts.mockResolvedValueOnce(create(GetChartsResponseSchema, { upTo: 'Dec 20, 9:12 PM' }));
+  expect((await hub.getCharts({})).upTo).toBe('Dec 20, 9:12 PM');
+  charts.mockRejectedValueOnce(new ChartsNotReady('Try again in a minute.'));
+  await expect(hub.getCharts({})).rejects.toThrow(/failed_precondition.*in a minute/);
 });
 
 it('keeps a hidden tracker off the screens, and counts it', async () => {
