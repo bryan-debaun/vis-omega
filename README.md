@@ -58,7 +58,8 @@ is wrong, the hub keeps the last good version and says what in its log
   hidden, because they are the same every day and `HUB_DAILY` has them. Take it off to log food again.
 - `activities` lists the kinds of workout to pick from when logging. Synced workouts bring their own
   kind, which may be one the list does not have. A run logged by hand and also synced from a watch
-  counts twice, so log only what the watch missed.
+  counts twice, so log only what the watch missed. Two apps recording the same workout, such as the watch
+  and ErgData, count once: see `013_merged_workouts.sql`.
 - The least a day should add up to goes in `HUB_TARGETS` in `.env`, such as
   `HUB_TARGETS=food.protein=100`. The days that reach it are scored with that tracker's group.
 - `optional: true` means a tracker is never due or overdue, and is left out of the ratings. Add

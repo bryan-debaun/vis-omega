@@ -25,7 +25,8 @@ const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
 const config = watchConfig();
 const daily = readAmounts(process.env, 'HUB_DAILY', config.current);
 const targets = readAmounts(process.env, 'HUB_TARGETS', config.current);
-const pool = new pg.Pool();
+// Every query here is short, and compiling one takes longer than running it.
+const pool = new pg.Pool({ options: '-c jit=off' });
 pool.on('error', (error) => console.error('database connection lost:', error.message));
 await migrate(pool);
 const store = new Store(pool);

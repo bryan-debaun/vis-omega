@@ -229,6 +229,17 @@ describe('workouts', () => {
     expect(ride.watch_miles).toBeGreaterThan(0);
   });
 
+  it('counts an erg once when the watch and ErgData both recorded it', async () => {
+    await workout(start, 40, 0, 'erg');
+    await beat(start, 40, () => 130);
+    const ergData = 'com.concept2.ergdata';
+    const data = { exerciseType: 54, title: '7:00' };
+    await archive('ExerciseSession', plus(start, 0.5), plus(start, 8), data, '-06:00', ergData);
+    expect(await all('select activity, sport, minutes, avg_bpm from reports.workouts')).toEqual([
+      { activity: 'erging', sport: 'erg', minutes: 40, avg_bpm: 130 },
+    ]);
+  });
+
   it('puts the plan next to what was done', async () => {
     const step = { kind: 'work' as const, seconds: 1800, meters: 4828.032, cue: '' };
     const steps = [{ ...step, effortFrom: 3, effortTo: 4, strokeRate: 0 }];

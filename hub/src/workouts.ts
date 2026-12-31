@@ -311,8 +311,9 @@ export class Workouts {
     const logged = await this.#newest(client, entryId(id, 'minutes'));
     // The phone logs it after this, with the right numbers.
     if (!logged) return false;
+    // Also one that counts in another app's workout, because it may count again later.
     const found = await client.query<Workout>(
-      `select source, started_at as "startedAt", ended_at as "endedAt" from live_workouts where id = $1`,
+      `select source, started_at as "startedAt", ended_at as "endedAt" from recorded_workouts where id = $1`,
       [id],
     );
     const workout = found.rows[0];
