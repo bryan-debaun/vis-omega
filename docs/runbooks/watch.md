@@ -42,11 +42,13 @@ uses the battery.
 
 1. In the phone app, tap **Plan a workout**, pick one, and tap **Use this plan**.
 2. Open **Vis Omega** on the watch. The plan appears within about 20 seconds.
-3. Start any workout in your usual app. Then tap **Start** in Vis Omega, and allow notifications: they
-   put an icon on the watch face that leads back to the plan.
-4. Switch back to your usual app, and lower your arm. After the 5-minute warm-up it should buzz. To wait
-   less, tap ⏭ and check the end of a shorter block, such as a rest.
-5. End the plan with ⏸ and then ⏹, and end the workout in your usual app.
+3. Tap **Start**, and allow notifications: they put an icon on the watch face that leads back to the
+   plan. **Get ready** gives you 5 minutes to stretch and set up. ⏸ holds it for as long as you need, and
+   ⏭ goes straight to the last 10 seconds.
+4. Open your usual app and pick the workout, but don't start it yet. The watch counts down from 10. When
+   it says go, start the usual app and begin. A rower's monitor starts by itself with your first stroke.
+5. Lower your arm. After the 5-minute warm-up it should count down and buzz again.
+6. End the plan with ⏸ and then ⏹, and end the workout in your usual app.
 
 **It works if** it buzzed on time with the other app in front, and the other app recorded the whole time.
 
@@ -54,7 +56,8 @@ uses the battery.
 | --- | --- |
 | Two long | A work block starts |
 | One long | A warm-up, rest or cool-down starts |
-| One short | 5 seconds left, in blocks longer than 10 seconds |
+| One short, every second | 10 to 4 seconds left, in blocks longer than 20 seconds |
+| Two short, every second | 3, 2 and 1 seconds left |
 | Two and a longer one | The plan is done |
 
 ## If it doesn't work

@@ -147,7 +147,7 @@ private fun TransformingLazyColumnScope.planItems(plan: WatchPlan, onStart: () -
     item { ListHeader { Text(briefing.title, textAlign = TextAlign.Center) } }
     item { Centered("${RunLog.trimmed(briefing.stepsList.sumOf { it.seconds } / 60.0)} min") }
     item { Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Start", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) } }
-    item { Centered("Start your usual workout app first. This one only guides you; it records nothing.") }
+    item { Centered("You get 5 minutes to stretch and set up. Start your usual workout app when the plan begins: this one records nothing.") }
     val parts = Briefings.parts(briefing.stepsList)
     items(parts.size) { i ->
         val part = parts[i]
@@ -172,7 +172,8 @@ private fun Centered(text: String) {
 /** The block being done, with the time left. [dimmedAt] is when a dimmed screen was last redrawn. */
 @Composable
 private fun RunScreen(run: Run, dimmedAt: Long?) {
-    val step = run.now ?: return
+    if (run.over) return
+    val color = run.now?.let { color(it.kind) } ?: Color.White
     var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(run, dimmedAt) {
         clock = System.currentTimeMillis()
@@ -189,15 +190,15 @@ private fun RunScreen(run: Run, dimmedAt: Long?) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (!dimmed) {
                 CircularProgressIndicator(
-                    progress = { 1f - left / (step.seconds * 1000f) },
+                    progress = { 1f - left / run.length.toFloat() },
                     modifier = Modifier.fillMaxSize().padding(4.dp),
-                    colors = ProgressIndicatorDefaults.colors(indicatorColor = color(step.kind)),
+                    colors = ProgressIndicatorDefaults.colors(indicatorColor = color),
                 )
             }
             Column(Modifier.padding(horizontal = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     if (run.pausedAt != null) "Paused" else run.title(),
-                    color = if (dimmed) Color.Gray else color(step.kind),
+                    color = if (dimmed) Color.Gray else color,
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (dimmed && run.pausedAt == null) {
@@ -209,7 +210,7 @@ private fun RunScreen(run: Run, dimmedAt: Long?) {
                         style = MaterialTheme.typography.numeralMedium,
                     )
                 }
-                val goals = Run.goals(step, log)
+                val goals = run.now?.let { Run.goals(it, log) } ?: listOf("Stretch and set up", "Start your other app at 0:00")
                 // The speed or split on its own, and the rest smaller, so that the buttons fit too.
                 for (line in listOf(goals.take(1), goals.drop(1))) {
                     if (line.isEmpty()) continue
